@@ -716,7 +716,6 @@ const toggleCustomerActivation = asyncHandler(async (req, res) => {
     
 })
 
-
 const searchCustomer = asyncHandler(async (req, res) => {
 
     const search = req.query.search?.trim();
