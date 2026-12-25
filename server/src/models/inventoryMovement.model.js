@@ -23,7 +23,7 @@ const movementItemSchema = new Schema({
         type:Number,
         required: true
     },
-    lineTotal:{ // Total amount of an individual movement item
+    lineTotal:{ // Total price of an individual movement item
         type: Number,
         required: true
     },
@@ -69,7 +69,6 @@ const inventoryMovementSchema = new Schema({
     },
     date:{
         type: Date,
-        required: true,
         default: Date.now
     },
     vehicleNumber:{

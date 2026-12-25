@@ -739,7 +739,7 @@ Re-read "The core business logic" in Part 0 before starting.
 
 ### Tasks
 
-- [ ] Define `movementItemSchema` and `movementChargeSchema` at the top of
+- [x] Define `movementItemSchema` and `movementChargeSchema` at the top of
       `inventoryMovement.model.js`
 - [ ] `InventoryMovement` model:
   - receiptNumber (auto, unique), customer, movementType enum, date, vehicleNumber, notes

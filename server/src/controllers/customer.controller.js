@@ -465,13 +465,13 @@ const updateCustomer = asyncHandler(async (req, res) => {
     Object.assign(existingCheck, updateCustomer);
 
     existingCheck.updatedBy = req.user._id;
-    console.log("Received:", req.body.guarantor);
+    // console.log("Received:", req.body.guarantor);
 
-console.log("Before save:", existingCheck.guarantor);
+    // console.log("Before save:", existingCheck.guarantor);
 
-await existingCheck.save();
+    await existingCheck.save();
 
-console.log("After save:", existingCheck.guarantor);
+    // console.log("After save:", existingCheck.guarantor);
 
     return res
     .status(200)
