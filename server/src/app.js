@@ -41,6 +41,8 @@ import userRouter from './routes/user.routes.js'
 import authRouter from './routes/auth.routes.js'
 import { verifyJWT } from './middlewares/auth.middleware.js';
 import customerRouter from './routes/customer.routes.js'
+import accountRouter from './routes/account.routes.js'
+import journalEntryRouter from './routes/journalEntry.routes.js'
 import inventoryMovementRouter from './routes/inventoryMovement.routes.js'
 
 
@@ -55,6 +57,8 @@ app.use("/api/v1/bank", bankRouter)
 app.use("/api/v1/product", productRouter)
 app.use("/api/v1/user", userRouter)
 app.use("/api/v1/cust", customerRouter)
+app.use("/api/v1/account", accountRouter)
+app.use("/api/v1/journal", journalEntryRouter)
 app.use("/api/v1/inv", inventoryMovementRouter)
 
 

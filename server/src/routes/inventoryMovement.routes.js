@@ -1,9 +1,21 @@
 import { Router } from "express";
-import { createMovement } from "../controllers/inventoryMovement.controller.js";
+import { createMovement, 
+         getAllMovements, 
+         getMovementById, 
+         updateMovement,
+         postMovement,
+         cancelMovement,
+         deleteDraftMovement} from "../controllers/inventoryMovement.controller.js";
 import {checkPermission} from '../middlewares/auth.middleware.js'
 
 const router = Router()
 
 router.route("/create-movement").post(checkPermission("MOVEMENT_MANAGE"), createMovement)
+router.route("/get-all-movements").get(checkPermission("MOVEMENT_VIEW"), getAllMovements)
+router.route("/get-movement-by-id/:movementId").get(checkPermission("MOVEMENT_VIEW"), getMovementById)
+router.route("/update-movement/:movementId").patch(checkPermission("MOVEMENT_MANAGE"), updateMovement)
+router.route("/post-movement/:movementId").patch(checkPermission("MOVEMENT_MANAGE"), postMovement)
+router.route("/cancel-movement/:movementId").patch(checkPermission("MOVEMENT_MANAGE"), cancelMovement)
+router.route("/delete-draft-movement/:movementId").delete(checkPermission("MOVEMENT_MANAGE"), deleteDraftMovement)
 
 export default router
