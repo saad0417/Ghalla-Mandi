@@ -1,0 +1,539 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"] *));
+
+@font-face {
+    font-family: "Figtree";
+    src: url("/fonts/figtree.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+    size-adjust: 102%;
+}
+
+/* Shown until the font arrives. It takes the same space, so the text does not jump. */
+@font-face {
+    font-family: "English Fallback";
+    src: local("Arial"), local("Liberation Sans");
+    size-adjust: 102.5%;
+    ascent-override: 94.5%;
+    descent-override: 24.9%;
+    line-gap-override: 0%;
+    unicode-range: U+0-5FF, U+2000-206F;
+}
+
+/* Urdu in the hanging style of books and newspapers. The file is fetched only when there is Urdu on the page. */
+@font-face {
+    font-family: "Noto Nastaliq Urdu";
+    src: url("/fonts/noto-nastaliq-urdu.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+    size-adjust: 96%;
+    unicode-range: U+600-6FF, U+200C-200F, U+FDF2, U+FDFA;
+}
+
+/* The values of DESIGN.md. Nothing else is available, so pages stay consistent. */
+@theme {
+    --color-*: initial;
+    --color-white: #ffffff;
+    --color-page: #ffffff;
+    --color-glass: #ffffff;
+    --color-on-blue: #ffffff;
+    --color-ink: #1b1d24;
+    --color-second: #3a3e49;
+    /* Graphs only: what comes in and what goes out */
+    --color-in: #1273a0;
+    --color-out: #b86f0c;
+    --color-blue: #0c5a78;
+    --color-blue-dark: #08455d;
+    --color-blue-light: #e0eff4;
+    --color-fill: #0c5a78;
+    --color-fill-dark: #08455d;
+    --color-bar: #0c5a78;
+    --color-marker: #ffdf66;
+    --color-panel: #eff6f8;
+    --color-line: #aebec5;
+    --color-edge: #6b7f87;
+    --color-problem: #a8201a;
+
+    /* English and numbers in Figtree, Urdu in Noto Nastaliq */
+    --font-sans: "Figtree", "English Fallback", "Noto Nastaliq Urdu", sans-serif;
+
+    --text-*: initial;
+    --text-small: 1rem;
+    --text-body: 1.0625rem;
+    --text-name: 1.1875rem;
+    --text-title: 1.375rem;
+
+    --radius-*: initial;
+    --radius-box: 10px;
+    --radius-panel: 16px;
+
+    --breakpoint-*: initial;
+    --breakpoint-computer: 64rem;
+
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* The size of everything. Urdu letters are finer, so they shrink less. */
+@media screen {
+    html {
+        font-size: 94%;
+    }
+
+    html:lang(ur) {
+        font-size: 97%;
+    }
+}
+
+@media (width >= 64rem) {
+    html {
+        font-size: 80%;
+    }
+
+    html:lang(ur) {
+        font-size: 88%;
+    }
+
+    /* The bar and the first words of the front page start close to the edge of the screen */
+    .edge-wide {
+        max-width: 160rem;
+        padding-inline: 3.5vw;
+    }
+
+    :root {
+        --text-small: 1.0625rem;
+        --text-body: 1.125rem;
+        --text-name: 1.25rem;
+        --text-title: 2.125rem;
+    }
+}
+
+/* The same colours after sunset. Paper stays white. */
+@media screen {
+    :root[data-theme="dark"] {
+        color-scheme: dark;
+        --color-page: #131416;
+        --color-glass: #1d1f22;
+        --color-on-blue: #131416;
+        --color-ink: #f1f2f3;
+        --color-second: #d2d5da;
+        --color-in: #3b9ac6;
+        --color-out: #c98a2e;
+        --color-blue: #7cc4e0;
+        --color-blue-dark: #a5d9ee;
+        --color-blue-light: #26343b;
+        --color-fill: #1a7396;
+        --color-fill-dark: #1f7ca1;
+        --color-bar: #232528;
+        --color-panel: #1c1e21;
+        --color-line: #53575f;
+        --color-edge: #868b93;
+        --color-problem: #ffa198;
+    }
+}
+
+@layer base {
+    html {
+        @apply bg-page font-sans text-ink;
+        line-height: 1.5;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        -webkit-tap-highlight-color: transparent;
+        scrollbar-color: var(--color-edge) transparent;
+    }
+
+    /* Not on html, whose size is the measure for all others */
+    body {
+        @apply text-body;
+    }
+
+    /* Nastaliq words hang down from above, so they need about twice the height of English ones */
+    html:lang(ur) {
+        line-height: 2.3;
+        --leading-tight: 2.05;
+        --leading-snug: 2.15;
+    }
+
+    h1 {
+        text-wrap: balance;
+    }
+
+    button:enabled {
+        cursor: pointer;
+    }
+
+    /* No line with only one short word at the end */
+    p,
+    dd {
+        text-wrap: pretty;
+    }
+
+    ::selection {
+        background: var(--color-marker);
+        color: #1b1d24;
+    }
+
+    :focus-visible {
+        outline: 3px solid var(--color-blue);
+        outline-offset: 3px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            transition-duration: 0.01ms !important;
+            animation: none !important;
+        }
+    }
+}
+
+@layer components {
+    /* A grey shape in the place of something that is still loading. Only the light moves across it. */
+    .skeleton {
+        @apply relative block overflow-hidden rounded-[6px] bg-line/45;
+    }
+
+    .skeleton::after {
+        content: "";
+        @apply absolute inset-0;
+        background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-page) 75%, transparent), transparent);
+        transform: translateX(-100%);
+        animation: shimmer 1.4s linear infinite;
+    }
+
+    [dir="rtl"] .skeleton::after {
+        animation-direction: reverse;
+    }
+
+    /* Appears only if the wait is noticeable, so quick answers do not flash */
+    .appear-late {
+        animation: appear 150ms 200ms both;
+    }
+
+    /* Something new on a page that is already open: an amount, more boxes of a form */
+    .arrive {
+        animation: appear 260ms ease-out;
+    }
+
+    /* A grain or leaf behind the page. It waits while a box is open, so the glass over it costs nothing. */
+    .drift {
+        transform: translate3d(0, var(--rest), 0) rotate(35deg);
+        animation: drift var(--time) var(--late) linear infinite;
+    }
+
+    body:has([role="dialog"], [role="listbox"]) .drift {
+        animation-play-state: paused;
+    }
+
+    /* The parts of a circle graph are drawn once and then move to each new amount */
+    .arc {
+        animation: draw 700ms var(--ease-out);
+        transition: stroke-dasharray 400ms ease-out, stroke-dashoffset 400ms ease-out;
+    }
+
+    .spinner {
+        @apply inline-block size-[1.1em] shrink-0 rounded-full border-[2.5px] border-current border-e-transparent;
+        animation: turn 700ms linear infinite;
+    }
+
+    /* A moving line: over the page while the next one is fetched, over a list while its new rows are fetched */
+    .page-bar,
+    .list-bar {
+        @apply inset-x-0 top-0 h-1 overflow-hidden bg-blue-light;
+    }
+
+    .page-bar {
+        @apply fixed z-30;
+    }
+
+    .list-bar {
+        @apply absolute rounded-full;
+    }
+
+    .page-bar::after,
+    .list-bar::after {
+        content: "";
+        @apply absolute inset-0 bg-blue;
+        animation: shimmer 1.1s linear infinite;
+    }
+
+    /* The top and the end of the page. What lies on it is white in both themes. */
+    .top-bar {
+        --tab: var(--color-page);
+        --tab-word: #0c5a78;
+        --color-blue: #ffffff;
+        --color-ink: #ffffff;
+        --color-second: rgb(255 255 255 / 0.95);
+        --color-line: rgb(255 255 255 / 0.3);
+        color: #ffffff;
+        background: var(--color-bar);
+    }
+
+    [data-theme="dark"] .top-bar {
+        --tab-word: #ffffff;
+    }
+
+    /* The menu is a row of index tabs, as in an account book. The open one belongs to the page. */
+    .tab {
+        @apply flex h-12 items-center rounded-t-box px-4.5 text-name font-semibold whitespace-nowrap transition-colors duration-150 max-[75rem]:px-3 max-[75rem]:text-body;
+    }
+
+    .tab:hover,
+    .tab[data-popup-open] {
+        background: rgb(255 255 255 / 0.14);
+    }
+
+    .tabs-open {
+        @apply pointer-events-none absolute inset-0 flex gap-1;
+        background: var(--tab);
+        color: var(--tab-word);
+        transition: clip-path 380ms cubic-bezier(0.65, 0, 0.35, 1), opacity 200ms ease-out;
+    }
+
+    /* The line over the open page in the phone menu slides too */
+    .menu-line {
+        @apply absolute start-0 -top-px h-[3px] bg-blue;
+        transform: translateX(calc(var(--at) * 100%));
+        transition: transform 300ms cubic-bezier(0.65, 0, 0.35, 1);
+    }
+
+    [dir="rtl"] .menu-line {
+        transform: translateX(calc(var(--at) * -100%));
+    }
+
+    /* A box that is reached with the keyboard does not hide behind the bar */
+    html:has(.top-bar) {
+        scroll-padding-top: 5.5rem;
+    }
+
+    /* "Still to do", as if drawn with a marker */
+    .mark {
+        @apply px-1.5;
+        color: #1b1d24;
+        background: linear-gradient(transparent 12%, var(--color-marker) 12% 90%, transparent 90%);
+        box-decoration-break: clone;
+    }
+
+    /* Urdu letters start higher and hang lower */
+    [dir="rtl"] .mark {
+        background: var(--color-marker);
+        padding-block: 0.3em 0.2em;
+    }
+
+    /* The receipt that was just saved gets its mark in front of the person */
+    .mark-new {
+        animation: draw 400ms 250ms var(--ease-out) both;
+    }
+
+    [dir="rtl"] .mark-new {
+        animation-name: draw-rtl;
+    }
+}
+
+@keyframes drift {
+    from { transform: translate3d(0, -8vh, 0) rotate(0); }
+    25% { transform: translate3d(10px, 21vh, 0) rotate(70deg); }
+    50% { transform: translate3d(0, 50vh, 0) rotate(150deg); }
+    75% { transform: translate3d(10px, 79vh, 0) rotate(215deg); }
+    to { transform: translate3d(0, 108vh, 0) rotate(300deg); }
+}
+
+@keyframes draw {
+    from { stroke-dasharray: 0 100; }
+}
+
+@keyframes shimmer {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
+
+@keyframes draw {
+    from { clip-path: inset(0 100% 0 0); }
+}
+
+@keyframes draw-rtl {
+    from { clip-path: inset(0 0 0 100%); }
+}
+
+@keyframes appear {
+    from { opacity: 0; }
+}
+
+@keyframes turn {
+    to { transform: rotate(1turn); }
+}
+
+.ticket {
+    display: none;
+}
+
+/* Changing the theme: the old page stays still while the new one grows over it (see ThemeButton) */
+@property --spread {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+    mask-image: radial-gradient(circle at var(--spread-at), #000 calc(var(--spread) - var(--spread-edge)), transparent var(--spread));
+}
+
+.is-changing *,
+.is-changing *::before,
+.is-changing *::after {
+    transition: none !important;
+    animation-play-state: paused !important;
+}
+
+@media print {
+    @page {
+        margin: 14mm;
+    }
+
+    :has(> .ticket) > :not(.ticket) {
+        display: none;
+    }
+
+    /* White paper on a light blue card, in the middle of any page */
+    .ticket {
+        --hole: color-mix(in srgb, var(--color-blue) 16%, white);
+        --leading-tight: 1.7;
+        --leading-snug: 1.7;
+        zoom: 1.1;
+        display: block;
+        max-width: 146mm;
+        margin: 0 auto;
+        padding: 8mm;
+        border-radius: 3mm;
+        background: var(--hole);
+        print-color-adjust: exact;
+        box-decoration-break: clone;
+    }
+
+    .ticket:lang(ur) {
+        line-height: 1.95;
+    }
+
+    .ticket-paper {
+        padding-inline: 11mm;
+        background: white;
+    }
+
+    /* A row of round holes along the top and the bottom */
+    .ticket-paper::before,
+    .ticket-paper::after {
+        content: "";
+        display: block;
+        margin: 0 -11mm 7mm;
+        border-top: 4mm dotted var(--hole);
+        transform: translateY(-2mm);
+    }
+
+    .ticket-paper::after {
+        margin: 7mm -11mm 0;
+        transform: translateY(2mm);
+    }
+
+    /* The line where a ticket is torn off, with half a hole at each side */
+    .ticket-tear {
+        position: relative;
+        margin: 7mm -5mm;
+        border-top: 0.35mm dashed var(--color-edge);
+    }
+
+    .ticket-tear::before,
+    .ticket-tear::after {
+        content: "";
+        position: absolute;
+        top: -3mm;
+        left: -9mm;
+        width: 6mm;
+        height: 6mm;
+        border-radius: 50%;
+        background: var(--hole);
+    }
+
+    .ticket-tear::after {
+        left: auto;
+        right: -9mm;
+    }
+
+    html {
+        font-size: 13px;
+    }
+}
+
+/* The arrow of a list to choose from has the same space beside it as the words, in both directions */
+select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231b1d24' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6L8 11L13 6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    background-size: 1rem;
+    padding-inline-end: 2.75rem;
+    text-overflow: ellipsis;
+}
+
+@media screen {
+    [data-theme="dark"] select {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23edf3f5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6L8 11L13 6'/%3E%3C/svg%3E");
+    }
+}
+
+[dir="rtl"] select {
+    background-position-x: left 1rem;
+}
+
+/* Clear glass for boxes with things to read and fill in, dark glass for short messages */
+@utility glass {
+    background: color-mix(in srgb, var(--color-glass) 86%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
+    box-shadow: 0 18px 50px rgb(6 40 54 / 0.24);
+    backdrop-filter: blur(20px) saturate(1.5);
+
+    @media (prefers-reduced-transparency: reduce) {
+        background: var(--color-glass);
+    }
+}
+
+@utility glass-dark {
+    /* It is dark in both themes, so what lies on it keeps the light colours */
+    --color-page: #ffffff;
+    --color-blue: #0c5a78;
+    --color-blue-light: #e0eff4;
+    --color-problem: #a8201a;
+    color: var(--color-white);
+    background: linear-gradient(120deg, rgb(11 50 78 / 0.92), rgb(8 36 60 / 0.94));
+    border: 1px solid rgb(255 255 255 / 0.2);
+    box-shadow: 0 14px 38px rgb(4 30 41 / 0.34);
+    backdrop-filter: blur(14px);
+
+    @media (prefers-reduced-transparency: reduce) {
+        background: #07374a;
+    }
+}
+
+/* Blue glass over a golden photo turns green, so in the dark less of the photo comes through */
+@media screen {
+    [data-theme="dark"] .glass {
+        background: color-mix(in srgb, var(--color-glass) 95%, transparent);
+        backdrop-filter: blur(20px);
+    }
+
+    [data-theme="dark"] .glass-dark {
+        background: rgb(26 28 31 / 0.94);
+        backdrop-filter: blur(14px);
+    }
+}
+
+/* A row or link that is a finger wide even when its words are short */
+@utility touch {
+    @apply inline-flex min-h-11 min-w-11 items-center;
+}

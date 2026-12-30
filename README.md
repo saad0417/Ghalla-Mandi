@@ -10,7 +10,7 @@ Digital records for a grain market (ghalla mandi) that works on paper today. It 
 - **Charges and commission:** labour, bags (bardana), weighing (tolai), market fee and transport. Commission can be a percentage, per unit or per receipt.
 - **Customers:** buyer and seller profiles with CNIC and security cheque images, a credit limit, a running balance and search.
 - **Accounts:** chart of accounts, opening balances and journal entries.
-- **Products and banks:** crops in local units such as maund, 40 kg bag and quintal, and a list of banks.
+- **Products and banks:** crops in local units such as maund, 40 kg bag and quintal, and a list of banks. A receipt can use any of these units; stock is counted in the crop's own unit.
 - **Users:** sign-in with access and refresh tokens, four staff roles and separate permissions.
 
 ## Still to come
@@ -64,6 +64,7 @@ npm install
 | `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN` | For example `1d` and `10d` |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloudinary account, used for images |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin account |
+| `MAIL_USER`, `MAIL_PASSWORD` | Optional: a Gmail address and an app password of it, for the "Forgot your password?" emails. Without them people are told to ask the owner |
 | `NODE_ENV` | `production` on the live server, so only `CORS_ORIGIN` is allowed and internal errors are hidden |
 | `TRUST_PROXY` | Live server only: number of proxies in front of the API, usually `1`. The request limits need it, or all users are counted as one |
 | `DB_NAME` | Optional, `ghallaMandi` if not set |

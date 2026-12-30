@@ -1,0 +1,108 @@
+import { useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { useOutletContext, useSearchParams } from "react-router";
+import { toast } from "sonner";
+import { Button, TextButton } from "../components/Button.jsx";
+import { CustomerPicker } from "../components/CustomerPicker.jsx";
+import { Field } from "../components/Field.jsx";
+import { LoadingBoxes } from "../components/Loading.jsx";
+import { Actions, Title, TwoParts } from "../components/Page.jsx";
+import { Problem } from "../components/Problem.jsx";
+import { Sentence } from "../components/Sentence.jsx";
+import { Sum } from "../components/Sum.jsx";
+import { Ways } from "../components/Ways.jsx";
+import { useLanguage } from "../i18n/useLanguage.js";
+import { request } from "../lib/api.js";
+import { newKey, useData, useGrains, useSave } from "../lib/data.js";
+import { moveOnEnter, needChoice, newWay, toBreakdowns, totalOf, useLeave } from "../lib/forms.js";
+import { money, name, today } from "../lib/format.js";
+import { can } from "../lib/menu.js";
+import { afterWords } from "../lib/words.js";
+
+function Form({ customer: first }) {
+    const { t } = useLanguage();
+    const [key] = useState(newKey);
+    const { data: grains = [] } = useGrains();
+    const form = useForm({ defaultValues: { customer: first, ways: [newWay({ chequeDate: today() })], dueDate: "", expectedSettlementProduct: "", loanDate: today(), notes: "" } });
+    const { register, control, handleSubmit, getValues, formState: { errors, isDirty } } = form;
+    const [customer, ways, loanDate] = useWatch({ control, name: ["customer", "ways", "loanDate"] });
+    const [isMoreOpen, setIsMoreOpen] = useState(false);
+
+    const total = totalOf(ways);
+    const balance = customer && Math.round((customer.currentBalance + total) * 100) / 100;
+    const words = (error) => error && t.need[error.message];
+
+    const leave = useLeave(isDirty);
+    const saving = useSave((values) => request("/loan/create-loan", {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: {
+            customer: values.customer._id,
+            loanDate: values.loanDate,
+            principalAmount: totalOf(values.ways),
+            breakdowns: toBreakdowns(values.ways),
+            ...(values.dueDate && { dueDate: values.dueDate }),
+            ...(values.expectedSettlementProduct && { expectedSettlementProduct: values.expectedSettlementProduct }),
+            notes: values.notes
+        }
+    }), {
+        onSuccess: ({ _id }) => {
+            toast.success(t.loan.savedDone, { description: `${name(customer.name)}${t.comma}${money(total)}` });
+            leave(`/loans/${_id}`, { replace: true, state: { isNew: true } });
+        }
+    });
+
+    return (
+        <form noValidate onKeyDown={moveOnEnter} onSubmit={handleSubmit((values) => saving.mutate(values))}>
+            <TwoParts panel={
+                <>
+                    <div aria-live="polite">
+                        {total > 0 ? (
+                            <>
+                                <p className="mb-5 text-name leading-snug wrap-break-word computer:text-[1.6rem]"><Sentence parts={t.loan.sentence({ amount: money(total), name: customer && name(customer.name) })} /></p>
+                                <Sum rows={[]} total={t.loan.given} value={money(total)} />
+                                {Number.isFinite(balance) && <p className="mt-2 text-second">{afterWords(t, customer.name, balance)}</p>}
+                                {balance > customer?.creditLimit && <p className="mt-2 font-medium text-problem">{t.payment.overLimit(money(customer.creditLimit))}</p>}
+                            </>
+                        ) : <p className="py-2 text-second">{t.loan.previewHint}</p>}
+                    </div>
+                    <div className="mt-5">
+                        <Problem error={saving.error} />
+                        <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.loan.save}</Button></Actions>
+                    </div>
+                </>
+            }>
+                <Controller name="customer" control={control} rules={needChoice} render={({ field }) => (
+                    <CustomerPicker ref={field.ref} label={t.loan.whoTo} value={field.value} onChange={field.onChange} error={words(errors.customer)} />
+                )} />
+                <Ways form={form} label={t.howMuch} />
+                <Field label={t.loan.dueDate} type="date" min={loanDate} hint={t.optional} error={words(errors.dueDate)} {...register("dueDate", { validate: (day) => !day || day >= getValues("loanDate") || "dueDate" })} />
+                <Field key={grains.length} as="select" label={t.loan.grain} hint={t.optional} {...register("expectedSettlementProduct")}>
+                    <option value="">{t.choose}</option>
+                    {grains.filter(({ isActive }) => isActive).map(({ _id, productName, unitOfMeasurement }) => <option key={_id} value={_id}>{t.grain.withUnit({ name: productName, unit: t.unit[unitOfMeasurement] })}</option>)}
+                </Field>
+                {isMoreOpen ? (
+                    <div className="arrive">
+                        <Field label={t.loan.day} type="date" max={today()} error={words(errors.loanDate)} {...register("loanDate", needChoice)} />
+                        <Field as="textarea" rows={2} label={t.notes} {...register("notes")} />
+                    </div>
+                ) : <TextButton className="mb-6" onClick={() => setIsMoreOpen(true)}>{t.loan.more}</TextButton>}
+            </TwoParts>
+        </form>
+    );
+}
+
+export default function LoanForm() {
+    const { t } = useLanguage();
+    const user = useOutletContext();
+    const [params] = useSearchParams();
+    const id = params.get("customer");
+    const customer = useData(`/cust/getCustomerById/${id}`, undefined, { enabled: Boolean(id) && can(user, "CUSTOMER_VIEW"), refetchOnWindowFocus: false });
+
+    return (
+        <>
+            <Title back="/loans">{t.loan.new}</Title>
+            {customer.isLoading ? <LoadingBoxes /> : <Form customer={customer.data ?? null} />}
+        </>
+    );
+}
