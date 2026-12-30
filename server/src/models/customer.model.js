@@ -1,4 +1,5 @@
 import mongoose, {Schema} from 'mongoose';
+import {getPrivateLink} from '../utils/cloudinary.js';
 
 const securityCheckSchema = new Schema({
     chequeNumber:{
@@ -140,5 +141,20 @@ const customerSchema = new Schema({
 }, {timestamps: true})
 
 customerSchema.index({name: 1})
+
+// CNIC and cheque images are private, so a response only gets links that expire
+customerSchema.set("toJSON", {
+    transform: (doc, ret) => {
+        if(ret.cnicFrontImage) ret.cnicFrontImage = getPrivateLink(ret.cnicFrontImage)
+        if(ret.cnicBackImage) ret.cnicBackImage = getPrivateLink(ret.cnicBackImage)
+
+        for(const check of ret.securityChecks || [])
+        {
+            if(check.securityChequeImage) check.securityChequeImage = getPrivateLink(check.securityChequeImage)
+        }
+
+        return ret
+    }
+})
 
 export const Customer = mongoose.model("Customer", customerSchema)

@@ -15,7 +15,7 @@ router.route("/get-all-movements").get(checkPermission("MOVEMENT_VIEW"), getAllM
 router.route("/get-movement-by-id/:movementId").get(checkPermission("MOVEMENT_VIEW"), getMovementById)
 router.route("/update-movement/:movementId").patch(checkPermission("MOVEMENT_MANAGE"), updateMovement)
 router.route("/post-movement/:movementId").patch(checkPermission("MOVEMENT_MANAGE"), postMovement)
-router.route("/cancel-movement/:movementId").patch(checkPermission("MOVEMENT_MANAGE"), cancelMovement)
+router.route("/cancel-movement/:movementId").patch(checkPermission("MOVEMENT_CANCEL"), cancelMovement)
 router.route("/delete-draft-movement/:movementId").delete(checkPermission("MOVEMENT_MANAGE"), deleteDraftMovement)
 
 export default router

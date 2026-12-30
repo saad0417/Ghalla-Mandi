@@ -3,6 +3,9 @@ import {ApiError} from '../utils/ApiError.js'
 import {ApiResponse} from '../utils/ApiResponse.js'
 import mongoose, {isValidObjectId} from 'mongoose'
 import { Bank } from '../models/bank.model.js'
+import { Account } from '../models/account.model.js'
+import { Customer } from '../models/customer.model.js'
+import { Payment } from '../models/payment.model.js'
 
 
 const createBank = asyncHandler(async (req,res) => {
@@ -83,7 +86,7 @@ const getBankbyId = asyncHandler(async (req, res) => {
 
     const bank = await Bank.findById(bankId)
 
-    if(!bankId)
+    if(!bank)
     {
         throw new ApiError(404, "No bank with this id found!")
     }
@@ -210,6 +213,11 @@ const deleteBank = asyncHandler(async (req, res) => {
     if (!isValidObjectId(bankId)) 
     {
         throw new ApiError(400, "Invalid bank Id!");
+    }
+
+    if (await Payment.exists({"breakdowns.bank": bankId}) || await Customer.exists({"securityChecks.bank": bankId}) || await Account.exists({bank: bankId}))
+    {
+        throw new ApiError(409, "This bank is used in payments, cheques or accounts, deactivate it instead!");
     }
 
     const deletedBank = await Bank.findByIdAndDelete(bankId);

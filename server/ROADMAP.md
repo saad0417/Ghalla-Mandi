@@ -749,17 +749,17 @@ Re-read "The core business logic" in Part 0 before starting.
   - amountSettled, amountRemaining
   - status enum: DRAFT, POSTED, CANCELLED
   - paymentStatus enum: UNPAID, PARTIAL, SETTLED
-- [ ] `LedgerEntry` model:
+- [x] `LedgerEntry` model:
   - customer, date, entryType enum, sourceType enum, sourceId
   - debit, credit, narration
   - isReversed, reversalOf, createdBy
-- [ ] Create receipt controller (order below)
-- [ ] List receipts with filters (customer, date range, movementType, paymentStatus)
-- [ ] Get one, populated with customer and product names
-- [ ] Cancel receipt: status CANCELLED, reversing ledger entry, fix the balance
-- [ ] Customer ledger endpoint
-- [ ] Index: `ledgerEntrySchema.index({ customer: 1, date: 1 })`
-- [ ] Index: `inventoryMovementSchema.index({ customer: 1, date: -1 })`
+- [x] Create receipt controller (order below)
+- [x] List receipts with filters (customer, date range, movementType, paymentStatus)
+- [x] Get one, populated with customer and product names
+- [x] Cancel receipt: status CANCELLED, reversing ledger entry, fix the balance
+- [x] Customer ledger endpoint
+- [x] Index: `ledgerEntrySchema.index({ customer: 1, date: 1 })`
+- [x] Index: `inventoryMovementSchema.index({ customer: 1, date: -1 })`
 
 ### Create receipt, exact order
 
@@ -786,10 +786,10 @@ debit and credit as you walk the sorted list.
 
 ### Done when
 
-- [ ] An INWARD receipt matches your hand calculation
-- [ ] An OUTWARD receipt for the same customer moves the balance the other way
-- [ ] A third receipt leaves the running balance correct across all three
-- [ ] Cancelling one puts the balance back exactly where it was
+- [x] An INWARD receipt matches your hand calculation
+- [x] An OUTWARD receipt for the same customer moves the balance the other way
+- [x] A third receipt leaves the running balance correct across all three
+- [x] Cancelling one puts the balance back exactly where it was
 
 **If the balance is wrong here, stop and fix it. Do not build Phase 5 on broken maths.**
 
@@ -801,9 +801,9 @@ debit and credit as you walk the sorted list.
 
 ### Tasks
 
-- [ ] Define `paymentBreakdownSchema` and `paymentAllocationSchema` at the top of
+- [x] Define `paymentBreakdownSchema` and `paymentAllocationSchema` at the top of
       `payment.model.js`
-- [ ] `Payment` model:
+- [x] `Payment` model:
   - voucherNumber (auto, unique), customer
   - direction enum: RECEIVED (money in), PAID (money out)
   - purpose enum: RECEIPT_SETTLEMENT, LOAN_DISBURSEMENT, LOAN_REPAYMENT, ON_ACCOUNT, ADVANCE
@@ -812,11 +812,11 @@ debit and credit as you walk the sorted list.
   - allocations (array of PaymentAllocation)
   - unallocatedAmount, status enum, notes
   - `linkedPayment` (ref to another payment, nullable) - used in Phase 6
-- [ ] Create payment controller (order below)
-- [ ] List payments with filters
-- [ ] Get one
-- [ ] Cancel payment: reverse allocations, reverse ledger, fix balance
-- [ ] Index: `paymentSchema.index({ customer: 1, date: -1 })`
+- [x] Create payment controller (order below)
+- [x] List payments with filters
+- [x] Get one
+- [x] Cancel payment: reverse allocations, reverse ledger, fix balance
+- [x] Index: `paymentSchema.index({ customer: 1, date: -1 })`
 
 ### Create payment, exact order
 
@@ -846,10 +846,10 @@ Do not simplify either to a single value. You will have to rewrite it.
 
 ### Done when
 
-- [ ] A payment settling two receipts updates both correctly
-- [ ] A payment with mismatched breakdowns is rejected
-- [ ] An overpayment leaves the correct `unallocatedAmount`
-- [ ] Cancelling a payment restores both the receipts and the balance
+- [x] A payment settling two receipts updates both correctly
+- [x] A payment with mismatched breakdowns is rejected
+- [x] An overpayment leaves the correct `unallocatedAmount`
+- [x] Cancelling a payment restores both the receipts and the balance
 
 ---
 
@@ -865,15 +865,15 @@ exist is painful.
 
 ### Tasks
 
-- [ ] `Loan` model: loanNumber (auto), customer, loanDate, principalAmount,
+- [x] `Loan` model: loanNumber (auto), customer, loanDate, principalAmount,
       repaidAmount, remainingAmount, expectedSettlementProduct, dueDate,
       status enum, disbursementPayment, notes
-- [ ] Give loan: creates a Loan, a Payment (direction PAID) and a LedgerEntry
-- [ ] Repay by cash or cheque: a Payment (direction RECEIVED) allocated to the loan
-- [ ] Every repayment updates `repaidAmount`, `remainingAmount` and `status`
-- [ ] List loans with filters (customer, status)
-- [ ] Settle-from-crop flow (below)
-- [ ] Index: `loanSchema.index({ customer: 1, status: 1 })`
+- [x] Give loan: creates a Loan, a Payment (direction PAID) and a LedgerEntry
+- [x] Repay by cash or cheque: a Payment (direction RECEIVED) allocated to the loan
+- [x] Every repayment updates `repaidAmount`, `remainingAmount` and `status`
+- [x] List loans with filters (customer, status)
+- [x] Settle-from-crop flow (below)
+- [x] Index: `loanSchema.index({ customer: 1, status: 1 })`
 
 ### Status enum
 
@@ -904,17 +904,17 @@ out. Both payments pass validation. The ledger stays balanced.
 
 This is why `ADJUSTMENT` exists in the breakdown method enum.
 
-- [ ] Set `linkedPayment` on both payments, pointing at each other
-- [ ] Cancelling either one must cancel both
+- [x] Set `linkedPayment` on both payments, pointing at each other
+- [x] Cancelling either one must cancel both
 
 Without `linkedPayment`, nothing in the data says these two belong together, and
 cancelling one would leave the loan reduced but the receipt unsettled.
 
 ### Done when
 
-- [ ] Giving a loan increases what the customer owes
-- [ ] A cash repayment reduces `remainingAmount` and eventually sets status CLOSED
-- [ ] The settle-from-crop flow leaves the receipt settled, the loan closed, and the
+- [x] Giving a loan increases what the customer owes
+- [x] A cash repayment reduces `remainingAmount` and eventually sets status CLOSED
+- [x] The settle-from-crop flow leaves the receipt settled, the loan closed, and the
       balance showing only the 150,000 that actually changed hands
 
 ---

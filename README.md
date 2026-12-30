@@ -15,10 +15,8 @@ Digital records for a grain market (ghalla mandi) that works on paper today. It 
 
 ## Still to come
 
-- Stock balance for each product
 - Automatic journal entries for posted movements
-- Payments and loans
-- Reports and dashboard
+- Dashboard
 - React frontend
 
 The full plan is in [server/ROADMAP.md](server/ROADMAP.md).
@@ -66,6 +64,9 @@ npm install
 | `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN` | For example `1d` and `10d` |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloudinary account, used for images |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin account |
+| `NODE_ENV` | `production` on the live server, so only `CORS_ORIGIN` is allowed and internal errors are hidden |
+| `TRUST_PROXY` | Live server only: number of proxies in front of the API, usually `1`. The login limit needs it |
+| `DB_NAME` | Optional, `ghallaMandi` if not set |
 
 Never commit this file.
 
@@ -81,6 +82,17 @@ node src/seed/createSuperAdmin.js
 npm run dev
 ```
 
+## Other commands
+
+Run these in the `server` folder.
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs the tests on a temporary database. Needs MongoDB installed on your computer |
+| `DB_NAME=ghallaMandiSample npm run seed:sample` | Fills an empty database with sample data |
+| `npm run ledger:backfill` | Lists posted receipts without a ledger row. Add `-- --apply` to add the rows |
+| `npm run images:private` | Lists old public CNIC and cheque images. Add `-- --apply` to make them private |
+
 ## API
 
 Every address starts with `/api/v1`. All of them need a sign-in, except login and refresh token.
@@ -95,6 +107,10 @@ Every address starts with `/api/v1`. All of them need a sign-in, except login an
 | `/inv` | Stock movements: create, edit, post and cancel |
 | `/account` | Accounts and opening balances |
 | `/journal` | Journal entries |
+| `/ledger` | One customer's ledger with running balance |
+| `/payment` | Payments: create, view, use an advance, cancel, and clear or bounce cheques |
+| `/loan` | Loans: give, view, and settle from crop |
+| `/report` | Balances, outstanding receipts and loans, profit, daily summary and stock |
 
 ## License
 

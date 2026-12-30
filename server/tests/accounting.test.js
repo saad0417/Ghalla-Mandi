@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { createBank, createCustomer, createProduct, createReceipt, createUser, expectBalance, expectStatus, images, postReceipt, start, stop } from "./helpers.js";
+import { Customer } from "../src/models/customer.model.js";
+import { InventoryMovement } from "../src/models/inventoryMovement.model.js";
+import { LedgerEntry } from "../src/models/LedgerEntry.model.js";
+import { Loan } from "../src/models/loan.model.js";
+
+let admin, call, bank;
+
+before(async () => {
+    await start();
+    admin = await createUser();
+    call = admin.call;
+    bank = await createBank();
+});
+after(stop);
+
+const cash = (amount) => ({ method: "CASH", amount });
+const cheque = (amount) => ({ method: "CHEQUE", amount, bank: bank._id, chequeNumber: "1", chequeDate: "2026-12-30", accountHolderName: "A" });
+const receiptPart = (receipt, amount) => ({ targetType: "INVENTORY_MOVEMENT", inventoryMovement: receipt._id, amount });
+const loanPart = (loan, amount) => ({ targetType: "LOAN", loan: loan._id, amount });
+
+const pay = (customer, totalAmount, details = {}) => call("POST", "/payment/create-payment", {
+    customer: customer._id, direction: "RECEIVED", purpose: "RECEIPT_SETTLEMENT", totalAmount, breakdowns: [cash(totalAmount)], ...details
+});
+const cancelPayment = (id) => call("PATCH", `/payment/cancel-payment/${id}`);
+const setCheque = (payment, status) =>
+    call("PATCH", `/payment/update-cheque-status/${payment._id}/${payment.breakdowns.find(({ method }) => method === "CHEQUE")._id}`, { status });
+
+const expectReceipt = async (receipt, amountRemaining, paymentStatus) => {
+    const saved = await InventoryMovement.findById(receipt._id);
+    assert.deepEqual([saved.amountRemaining, saved.paymentStatus], [amountRemaining, paymentStatus]);
+};
+
+test("receipts move the balance and cancelling puts it back", async () => {
+    const [customer, product] = [await createCustomer(admin, { openingBalance: 1000 }), await createProduct()];
+
+    // 10 x 100 = 1000, minus 5% commission and 20 charges = 930
+    const purchase = await postReceipt(call, "INWARD", customer, product, 10, 100, {
+        commissionValue: 5, charges: [{ chargeType: "LABOUR", amount: 20, borneBy: "CUSTOMER" }]
+    });
+    await expectBalance(call, customer, 70);
+
+    // 4 x 150 = 600, plus 2% commission = 612
+    const sale = await postReceipt(call, "OUTWARD", customer, product, 4, 150, { commissionValue: 2 });
+    await expectBalance(call, customer, 682);
+
+    await expectStatus(call("PATCH", `/inv/post-movement/${sale._id}`), 400);
+    await expectStatus(call("PATCH", `/inv/cancel-movement/${sale._id}`), 200);
+    await expectBalance(call, customer, 70);
+    await expectStatus(call("PATCH", `/inv/cancel-movement/${purchase._id}`), 200);
+    await expectBalance(call, customer, 1000);
+});
+
+test("a sale needs enough stock", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const sell = async (quantity) => {
+        const receipt = await createReceipt(call, "OUTWARD", customer, product, quantity, 10);
+        return call("PATCH", `/inv/post-movement/${receipt._id}`);
+    };
+
+    await expectStatus(sell(1), 400);
+    const purchase = await postReceipt(call, "INWARD", customer, product, 10.5, 10);
+    await expectStatus(sell(10.6), 400);
+    const sale = await expectStatus(sell(10.5), 200);
+    await expectBalance(call, customer, 0);
+
+    // The purchase cannot be cancelled while its crop is sold
+    await expectStatus(call("PATCH", `/inv/cancel-movement/${purchase._id}`), 400);
+    await expectStatus(call("PATCH", `/inv/cancel-movement/${sale._id}`), 200);
+
+    // Two lines of the same product count together
+    const twice = await createReceipt(call, "OUTWARD", customer, product, 1, 10, {
+        items: [{ product: product._id, quantity: 6, ratePerUnit: 10 }, { product: product._id, quantity: 6, ratePerUnit: 10 }]
+    });
+    await expectStatus(call("PATCH", `/inv/post-movement/${twice._id}`), 400);
+
+    // Two sales at the same moment cannot take the same stock
+    const statuses = (await Promise.all([sell(6), sell(6)])).map(({ status }) => status).sort();
+    assert.deepEqual(statuses, [200, 400]);
+
+    await expectStatus(call("PATCH", `/inv/cancel-movement/${purchase._id}`), 400);
+});
+
+test("a posted receipt cannot be edited or deleted", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const receipt = await postReceipt(call, "INWARD", customer, product, 1, 10);
+
+    await expectStatus(call("PATCH", `/inv/update-movement/${receipt._id}`, { notes: "x" }), 400);
+    await expectStatus(call("DELETE", `/inv/delete-draft-movement/${receipt._id}`), 400);
+});
+
+test("a payment settles receipts, and a bounced cheque or cancelling reverses it", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    await postReceipt(call, "INWARD", await createCustomer(admin), product, 100, 1);
+    const [first, second] = [await postReceipt(call, "OUTWARD", customer, product, 1, 600.1), await postReceipt(call, "OUTWARD", customer, product, 1, 400.2)];
+
+    const payment = await expectStatus(pay(customer, 900.5, {
+        breakdowns: [cash(400.5), cheque(500)], allocations: [receiptPart(first, 600.1), receiptPart(second, 200.2)]
+    }), 201);
+
+    assert.equal(payment.unallocatedAmount, 100.2);
+    await expectReceipt(first, 0, "SETTLED");
+    await expectReceipt(second, 200, "PARTIAL");
+    await expectBalance(call, customer, 99.8);
+    await expectStatus(call("PATCH", `/inv/cancel-movement/${first._id}`), 400);
+
+    // The lost 500 comes from the extra 100.2 first, then from the last receipts
+    await expectStatus(setCheque(payment, "BOUNCED"), 200);
+    await expectReceipt(first, 199.6, "PARTIAL");
+    await expectReceipt(second, 400.2, "UNPAID");
+    await expectBalance(call, customer, 599.8);
+
+    await expectStatus(cancelPayment(payment._id), 200);
+    await expectReceipt(first, 600.1, "UNPAID");
+    await expectBalance(call, customer, 1000.3);
+    await expectStatus(cancelPayment(payment._id), 400);
+});
+
+test("wrong payments are refused", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const purchase = await postReceipt(call, "INWARD", customer, product, 1, 100);
+    const advance = { purpose: "ADVANCE" };
+
+    await expectStatus(pay(customer, 100, { ...advance, breakdowns: [cash(99)] }), 400);
+    await expectStatus(pay(customer, 100, { allocations: [receiptPart(purchase, 100)] }), 400); // money received cannot settle a purchase
+    await expectStatus(pay(customer, 101, { direction: "PAID", allocations: [receiptPart(purchase, 101)] }), 400);
+    await expectStatus(pay(customer, 100, { ...advance, breakdowns: [{ method: "ADJUSTMENT", amount: 100 }] }), 400);
+    await expectBalance(call, customer, -100);
+});
+
+test("an advance settles a later receipt without changing the balance", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const advance = await expectStatus(pay(customer, 500, { purpose: "ADVANCE" }), 201);
+
+    await postReceipt(call, "INWARD", await createCustomer(admin), product, 10, 1);
+    const sale = await postReceipt(call, "OUTWARD", customer, product, 1, 300);
+    await expectBalance(call, customer, -200);
+
+    const allocate = (amount) => call("PATCH", `/payment/allocate-payment/${advance._id}`, { allocations: [receiptPart(sale, amount)] });
+    assert.equal((await expectStatus(allocate(300), 200)).unallocatedAmount, 200);
+    await expectReceipt(sale, 0, "SETTLED");
+    await expectBalance(call, customer, -200);
+    await expectStatus(allocate(1), 400);
+});
+
+test("a cheque photo is private", async () => {
+    const customer = await createCustomer(admin);
+    const payment = await expectStatus(pay(customer, 10, { purpose: "ADVANCE", breakdowns: [cash(5), cheque(5)] }), 201);
+    const send = (index) => {
+        const form = new FormData();
+        form.append("image", new Blob(["x"], { type: "image/png" }), "a.png");
+        return call("PATCH", `/payment/update-breakdown-image/${payment._id}/${payment.breakdowns[index]._id}`, form);
+    };
+
+    await expectStatus(send(0), 404);
+    const updated = await expectStatus(send(1), 200);
+    assert.match(updated.breakdowns[1].image, /^https:\/\/api\.cloudinary\.com\/.+expires_at=/);
+
+    images.deleted.length = 0;
+    await expectStatus(send(1), 200);
+    assert.equal(images.deleted.length, 1);
+});
+
+test("a loan is given, repaid and settled from crop", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const give = (principalAmount) => call("POST", "/loan/create-loan", { customer: customer._id, principalAmount, breakdowns: [cash(principalAmount)] });
+    const expectLoan = async (loan, remainingAmount, status) => {
+        const saved = await Loan.findById(loan._id);
+        assert.deepEqual([saved.remainingAmount, saved.status], [remainingAmount, status]);
+    };
+
+    const loan = await expectStatus(give(50000), 201);
+    await expectBalance(call, customer, 50000);
+
+    const repayment = await expectStatus(pay(customer, 10000, { purpose: "LOAN_REPAYMENT", allocations: [loanPart(loan, 10000)] }), 201);
+    await expectLoan(loan, 40000, "PARTIALLY_REPAID");
+    await expectStatus(cancelPayment(loan.disbursementPayment), 400); // the repayment must be cancelled first
+    await expectStatus(cancelPayment(repayment._id), 200);
+    await expectLoan(loan, 50000, "ACTIVE");
+
+    // Crop of 200,000: the loan takes 50,000 and he gets 150,000 cash
+    const crop = await postReceipt(call, "INWARD", customer, product, 100, 2000);
+    const settled = await expectStatus(call("POST", `/loan/settle-loan-from-crop/${loan._id}`, {
+        inventoryMovement: crop._id, loanAmount: 50000, breakdowns: [cash(150000)]
+    }), 201);
+    await expectLoan(loan, 0, "CLOSED");
+    await expectReceipt(crop, 0, "SETTLED");
+    await expectBalance(call, customer, 0);
+
+    // Cancelling one of the two payments cancels both
+    await expectStatus(cancelPayment(settled.loanPayment._id), 200);
+    await expectLoan(loan, 50000, "ACTIVE");
+    await expectReceipt(crop, 200000, "UNPAID");
+    await expectBalance(call, customer, -150000);
+
+    await expectStatus(cancelPayment(loan.disbursementPayment), 200);
+    await expectLoan(loan, 50000, "CANCELLED");
+    await expectBalance(call, customer, -200000);
+    await expectStatus(give(2000000), 400); // over the credit limit
+});
+
+test("reports count only what is real", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct("Report crop")];
+    const date = "2025-03-31T20:00:00Z"; // 1 April in Pakistan
+    const own = { chargeType: "TOLAI", amount: 7.25, borneBy: "AARTI" };
+
+    await postReceipt(call, "INWARD", customer, product, 10, 100, { date, commissionValue: 5, charges: [own, own] });
+    const sale = await postReceipt(call, "OUTWARD", customer, product, 4, 150, { date, commissionValue: 2 });
+    await createReceipt(call, "OUTWARD", customer, product, 1, 999, { date, commissionValue: 9 }); // a draft
+
+    const profit = await expectStatus(call("GET", "/report/get-profit-report?from=2025-04-01&to=2025-04-30"), 200);
+    assert.deepEqual(profit.months, [{ month: "2025-04", commission: 62, expenses: 14.5, netProfit: 47.5 }]);
+
+    const payment = await expectStatus(pay(customer, 300, { date, breakdowns: [cash(100), cheque(200)], allocations: [receiptPart(sale, 300)] }), 201);
+    await expectStatus(setCheque(payment, "BOUNCED"), 200);
+
+    const day = await expectStatus(call("GET", "/report/get-daily-summary?date=2025-04-01"), 200);
+    assert.deepEqual(day.moneyIn, { total: 100, cash: 100, cheque: 0, bankTransfer: 0 });
+    assert.equal(day.totalCommission, 62);
+
+    const stock = await expectStatus(call("GET", "/report/get-stock-summary"), 200);
+    assert.equal(stock.find(({ productName }) => productName === "Report crop").quantityInStock, 6);
+
+    const outstanding = await expectStatus(call("GET", `/report/get-outstanding-receipts?customer=${customer._id}`), 200);
+    assert.deepEqual(outstanding.summary, { totalReceivable: 512, totalPayable: 950 });
+});
+
+test("a balance that does not match the ledger is found", async () => {
+    const mismatches = () => expectStatus(call("GET", "/report/get-balance-mismatches"), 200);
+
+    // Every customer of the tests above must match
+    assert.deepEqual(await mismatches(), []);
+
+    const customer = await createCustomer(admin, { openingBalance: 100 });
+    await Customer.updateOne({ _id: customer._id }, { currentBalance: 150.5 });
+
+    const [found, ...others] = await mismatches();
+    assert.deepEqual([found.customerCode, found.currentBalance, found.ledgerBalance, found.difference], [customer.customerCode, 150.5, 100, 50.5]);
+    assert.equal(others.length, 0);
+    assert.ok(await LedgerEntry.exists({}));
+});

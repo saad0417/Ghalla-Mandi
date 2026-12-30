@@ -24,6 +24,11 @@ export const verifyJWT = asyncHandler(async (req, _, next) => {
         {
             throw new ApiError(401, "Invalid Access Token!")
         }
+
+        if(!user.isActive)
+        {
+            throw new ApiError(401, "This account is deactivated!")
+        }
     
         // here we have access of 'req' so we are creating new object as req.user by refering it to user.
         req.user = user

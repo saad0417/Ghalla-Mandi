@@ -9,18 +9,19 @@ import {
         updateCustomer,
         updateSecurityCheckImage} from '../controllers/customer.controller.js'
 import {checkPermission} from '../middlewares/auth.middleware.js'
-import { upload } from "../middlewares/multer.middleware.js";
+import { removeTempFiles, upload } from "../middlewares/multer.middleware.js";
 
 const router = Router();
 
 router.route("/create-customer")
     .post(
+        checkPermission("CUSTOMER_MANAGE"),
         upload.fields([
             { name: "cnicFrontImage", maxCount: 1 },
             { name: "cnicBackImage", maxCount: 1 },
             { name: "securityChequeImage", maxCount: 1 }
         ]),
-        checkPermission("CUSTOMER_MANAGE"),
+        removeTempFiles,
         createCustomer
     );
 
@@ -31,18 +32,20 @@ router.route("/create-customer")
     router.route("/toggle-customer-activation/:customerId").patch(checkPermission("CUSTOMER_MANAGE"), toggleCustomerActivation)
     
     router.route("/update-cnic-images/:customerId").patch(
+        checkPermission("CUSTOMER_MANAGE"),
         upload.fields([
             { name: "cnicFrontImage", maxCount: 1 },
             { name: "cnicBackImage", maxCount: 1 },
         ]),
-        checkPermission("CUSTOMER_MANAGE"), 
+        removeTempFiles,
         updateCnicImages)
 
     router.route("/update-security-cheque-image/:customerId/:checkId").patch(
+        checkPermission("CUSTOMER_MANAGE"),
         upload.fields([
             { name: "securityChequeImage", maxCount: 1 }
         ]),
-        checkPermission("CUSTOMER_MANAGE"), 
+        removeTempFiles,
         updateSecurityCheckImage)
 
 

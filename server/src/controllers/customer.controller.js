@@ -5,8 +5,10 @@ import {asyncHandler} from '../utils/asyncHandler.js';
 import {ApiError} from '../utils/ApiError.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import generateCode from '../utils/generateCode.js'
-import {uploadOnCloudinary, deleteFromCloudinary} from '../utils/cloudinary.js'
-import fs from "fs/promises";
+import {uploadOnCloudinary, deleteFromCloudinary, deleteImageByUrl} from '../utils/cloudinary.js'
+
+// Lists do not need the private images
+const withoutImages = "-cnicFrontImage -cnicBackImage -securityChecks"
 
 const createCustomer = asyncHandler(async (req, res) => {
 
@@ -45,6 +47,11 @@ const createCustomer = asyncHandler(async (req, res) => {
 
         if(req.body.openingBalance === undefined || req.body.openingBalance.trim() === "" || req.body.creditLimit === undefined || req.body.creditLimit.trim() === "" || !Number.isFinite(openingBalance) || !Number.isFinite(creditLimit)) {
             throw new ApiError(400, "Opening balance and credit limit must be valid numbers!");
+        }
+
+        if(Math.round(openingBalance * 100) / 100 !== openingBalance || creditLimit < 0)
+        {
+            throw new ApiError(400, "Opening balance can have two decimal places and credit limit cannot be negative!");
         }
            
 
@@ -204,12 +211,6 @@ const createCustomer = asyncHandler(async (req, res) => {
     }
     finally 
     {
-        for (const files of Object.values(req.files || {})) {
-            for (const file of files) {
-                await fs.unlink(file.path).catch(() => {});
-            }
-        }
-
         await session.endSession();
     }
 })
@@ -255,18 +256,19 @@ const getAllCustomers = asyncHandler(async (req, res) => {
 
     const skip = (page - 1) * limit
 
-    const totalCustomers = await Customer.countDocuments()
-    const totalPages = Math.ceil(totalCustomers / limit)
-
     const filter = {}
 
     if(customerType) filter.customerType = customerType
     if(isActive) filter.isActive = isActive
 
+    const totalCustomers = await Customer.countDocuments(filter)
+    const totalPages = Math.ceil(totalCustomers / limit)
+
     const allCustomers = await Customer.find(filter)
                                        .skip(skip)
                                        .limit(limit)
                                        .sort({createdAt: -1})
+                                       .select(withoutImages)
 
     if(!allCustomers)
     {
@@ -518,20 +520,6 @@ const updateCnicImages = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Customer not found!")
     }
 
-    const frontOldPublicId = decodeURIComponent(
-    customer.cnicFrontImage
-        ?.split("/upload/")[1]
-        ?.replace(/^v\d+\//, "")
-        ?.replace(/\.[^/.]+$/, "")
-    );
-
-    const backOldPublicId = decodeURIComponent(
-    customer.cnicBackImage
-        ?.split("/upload/")[1]
-        ?.replace(/^v\d+\//, "")
-        ?.replace(/\.[^/.]+$/, "")
-    );
-
     const newCnicFrontImage = await uploadOnCloudinary(cnicFrontLocalPath, "Cnic Images")
 
     if(!newCnicFrontImage?.secure_url)
@@ -543,17 +531,8 @@ const updateCnicImages = asyncHandler(async (req, res) => {
 
     if(!newCnicBackImage?.secure_url)
     {
+        await deleteFromCloudinary(newCnicFrontImage.public_id)
         throw new ApiError(400, "Error while uploading cnic back image on cloudinary!")
-    }
-
-    if(frontOldPublicId)
-    {
-        await deleteFromCloudinary(frontOldPublicId)
-    }
-
-    if(backOldPublicId)
-    {
-        await deleteFromCloudinary(backOldPublicId)
     }
 
     const updatedCustomer = await Customer.findByIdAndUpdate(
@@ -569,6 +548,10 @@ const updateCnicImages = asyncHandler(async (req, res) => {
             new: true
         }
     )
+
+    // Delete old images after the new ones are saved
+    await deleteImageByUrl(customer.cnicFrontImage)
+    await deleteImageByUrl(customer.cnicBackImage)
 
     return res
     .status(200)
@@ -619,17 +602,7 @@ const updateSecurityCheckImage = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Security Check not found!");
     }
 
-    // Extract old Cloudinary Public ID
     const oldImageUrl = securityCheck.securityChequeImage;
-
-    const oldPublicId = oldImageUrl
-        ? decodeURIComponent(
-            oldImageUrl
-                .split("/upload/")[1]
-                ?.replace(/^v\d+\//, "")
-                ?.replace(/\.[^/.]+$/, "")
-        )
-        : null;
 
     // Upload new image
     const newSecurityChequeImage = await uploadOnCloudinary(securityChequeImageLocalPath, "security cheque images");
@@ -652,9 +625,7 @@ const updateSecurityCheckImage = asyncHandler(async (req, res) => {
     }
 
     // Delete old image after successful database update
-    if (oldPublicId) {
-        await deleteFromCloudinary(oldPublicId);
-    }
+    await deleteImageByUrl(oldImageUrl);
 
     return res
         .status(200)
@@ -718,11 +689,12 @@ const toggleCustomerActivation = asyncHandler(async (req, res) => {
 
 const searchCustomer = asyncHandler(async (req, res) => {
 
-    const search = req.query.search?.trim();
+    // Special characters are escaped, so they are searched as normal text
+    const search = String(req.query.search ?? "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const normalizedSearch = search?.replace(/-/g, "");
 
     const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.max(Number(req.query.limit) || 10, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 100);
 
     const skip = (page - 1) * limit;
 
@@ -772,7 +744,8 @@ const searchCustomer = asyncHandler(async (req, res) => {
 
     const customers = await Customer.find(filter)
         .skip(skip)
-        .limit(limit);
+        .limit(limit)
+        .select(withoutImages);
 
     if (!customers.length) {
         throw new ApiError(404, "No Customer Found!");
