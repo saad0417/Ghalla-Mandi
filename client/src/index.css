@@ -31,7 +31,7 @@
     unicode-range: U+600-6FF, U+200C-200F, U+FDF2, U+FDFA;
 }
 
-/* The values of DESIGN.md. Nothing else is available, so pages stay consistent. */
+/* The colours, sizes and fonts of the design. Nothing else is available, so pages stay consistent. */
 @theme {
     --color-*: initial;
     --color-white: #ffffff;
