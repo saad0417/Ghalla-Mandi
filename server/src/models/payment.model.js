@@ -210,6 +210,9 @@ const paymentSchema = new Schema({
 
 paymentSchema.index({ customer: 1, date: -1 })
 paymentSchema.index({ date: -1, _id: -1 })
+paymentSchema.index({ "allocations.inventoryMovement": 1 })
+paymentSchema.index({ "allocations.loan": 1 })
+paymentSchema.index({ "breakdowns.clearanceStatus": 1 })
 
 // The same request can never save two payments
 paymentSchema.index(

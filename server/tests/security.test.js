@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { api, createBank, createCustomer, createProduct, createReceipt, createUser, expectStatus, images, send, start, stop } from "./helpers.js";
+import { api, createBank, createCustomer, createProduct, createReceipt, createUser, expectStatus, images, mails, send, start, stop } from "./helpers.js";
 import { Customer } from "../src/models/customer.model.js";
 import { User } from "../src/models/user.model.js";
 
@@ -34,6 +34,50 @@ test("a deactivated user cannot log in or use an old token", async () => {
 
     await expectStatus(admin.call("PATCH", `/user/reactivate-user/${staff.user._id}`), 200);
     await expectStatus(login(staff.email), 200);
+});
+
+test("a forgotten password is replaced with the link from the email, once", async () => {
+    const staff = await createUser("MANAGER");
+    const other = await createUser("MANAGER");
+    const ask = (email) => guest("POST", "/auth/forgot-password", { email });
+    const set = (token, newPassword = "password456") => guest("POST", "/auth/new-password", { token, newPassword });
+    const lastToken = () => mails.at(-1).text.match(/new-password#(\w+)/)[1];
+
+    // Nobody learns from the answer if an email has an account
+    const known = await ask(` ${staff.email.toUpperCase()} `);
+    const unknown = await ask("nobody@test.pk");
+    assert.deepEqual(known, unknown);
+    assert.equal(mails.length, 1);
+    assert.equal(mails[0].to, staff.email);
+
+    const token = lastToken();
+    await expectStatus(set("wrong"), 400);
+    await expectStatus(set({ $ne: null }), 400);
+    await expectStatus(set(undefined), 400);
+    await expectStatus(set(token, "short"), 400);
+    await expectStatus(login(staff.email), 200);
+
+    await expectStatus(set(token), 200);
+    await expectStatus(set(token, "password789"), 400);
+    await expectStatus(login(staff.email), 401);
+    await expectStatus(login(staff.email, "password456"), 200);
+    await expectStatus(staff.call("GET", "/auth/get-current-user"), 401);
+
+    // Too old, or the password was changed in another way
+    await expectStatus(ask(other.email), 200);
+    await User.updateOne({ email: other.email }, { resetTokenExpiresAt: new Date(Date.now() - 1000) });
+    await expectStatus(set(lastToken()), 400);
+    await expectStatus(ask(other.email), 200);
+    await expectStatus(admin.call("PATCH", `/user/reset-password/${other.user._id}`, { newPassword: "password000" }), 200);
+    await expectStatus(set(lastToken()), 400);
+
+    // The hash of the link never leaves the server
+    const { users } = await expectStatus(admin.call("GET", "/user/get-all-users"), 200);
+    assert.ok(users.every((user) => !("resetTokenHash" in user)));
+
+    // Nobody can fill an inbox
+    await expectStatus(ask(other.email), 200);
+    await expectStatus(ask(other.email), 429);
 });
 
 test("staff cannot give themselves or others more access", async () => {

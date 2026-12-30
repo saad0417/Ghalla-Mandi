@@ -55,6 +55,19 @@ export const passwordLimiter = createLimiter("Too many wrong passwords! Try agai
     keyGenerator: byUser
 });
 
+// For people who forgot their password. One address cannot try many links or emails...
+export const forgotLimiter = createLimiter("Too many requests! Try again after 15 minutes.", {
+    windowMs: 15 * MINUTE,
+    limit: 20
+});
+
+// ...and nobody can fill the inbox of somebody else
+export const forgotEmailLimiter = createLimiter("Too many requests! Try again after 15 minutes.", {
+    windowMs: 15 * MINUTE,
+    limit: 3,
+    keyGenerator: (req) => String(req.body.email).trim().toLowerCase()
+});
+
 export const uploadLimiter = createLimiter("Too many uploads! Try again after 15 minutes.", {
     windowMs: 15 * MINUTE,
     limit: 60,

@@ -108,10 +108,14 @@ const getAllLoans = asyncHandler(async (req, res) => {
         filter.customer = customer
     }
 
+    // One or more, for example ACTIVE,PARTIALLY_REPAID
     if(status !== undefined)
     {
-        if(!Loan.schema.path("status").enumValues.includes(status)) throw new ApiError(400, "Invalid loan status!")
-        filter.status = status
+        const statuses = String(status).split(",")
+        const allowed = Loan.schema.path("status").enumValues
+
+        if(statuses.some((value) => !allowed.includes(value))) throw new ApiError(400, "Invalid loan status!")
+        filter.status = {$in: statuses}
     }
 
     const [totalLoans, loans] = await Promise.all([

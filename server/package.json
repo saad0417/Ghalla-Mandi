@@ -32,6 +32,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.11.1",
     "mongoose-aggregate-paginate-v2": "^1.1.5",
-    "multer": "^2.4.0"
+    "multer": "^2.4.0",
+    "nodemailer": "^11.4.1"
   }
 }
