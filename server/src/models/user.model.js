@@ -1,7 +1,17 @@
 import mongoose,{Schema} from 'mongoose';
 import bcrypt from 'bcrypt'
-import jwt from 'jsonwebtoken'
 
+
+const sessionSchema = new Schema({
+    tokenHash:{
+        type: String,
+        required: true
+    },
+    renewedAt:{
+        type: Date,
+        required: true
+    }
+})
 
 const userSchema = new Schema({
 
@@ -52,10 +62,23 @@ const userSchema = new Schema({
         ref: "Customer",
         default: null
     },
-    refreshToken:{
-        type: String
+    // One for each logged in device
+    sessions:{
+        type: [sessionSchema],
+        select: false
     }
 }, { timestamps: true });
+
+// These never leave the server. refreshToken is from users who logged in with the old code.
+userSchema.set("toJSON", {
+    transform: (doc, ret) => {
+        delete ret.password
+        delete ret.sessions
+        delete ret.refreshToken
+
+        return ret
+    }
+})
 
 // password hashing
 userSchema.pre("save", async function() {
@@ -67,32 +90,6 @@ userSchema.pre("save", async function() {
 
 userSchema.methods.isPasswordCorrect = async function(password){
     return await bcrypt.compare(password, this.password)
-}
-
-userSchema.methods.generateAccessToken = async function() {
-    return jwt.sign(
-        {
-            _id: this._id,
-            email: this.email,
-            name: this.name
-        },
-        process.env.ACCESS_TOKEN_SECRET,
-        {
-            expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN
-        }
-    )
-}
-
-userSchema.methods.generateRefreshToken = async function() {
-    return jwt.sign(
-        {
-            _id: this._id
-        },
-        process.env.REFRESH_TOKEN_SECRET,
-        {
-            expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN
-        }
-    )
 }
 
 export const User = mongoose.model('User', userSchema);

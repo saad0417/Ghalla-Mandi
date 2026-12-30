@@ -9,14 +9,13 @@ const storage = multer.diskStorage({
     },
 
     filename: function (req, file, cb) {
-        const uniqueName = `${crypto.randomUUID()}-${file.originalname}`;
-        cb(null, uniqueName);
+        cb(null, crypto.randomUUID());
     }
 });
 
 export const upload = multer({
     storage,
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+    limits: { fileSize: 5 * 1024 * 1024, files: 3, fields: 30, fieldSize: 16 * 1024 }, // 5 MB per image
     fileFilter: (req, file, cb) => {
         if (["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)) return cb(null, true);
         cb(new ApiError(400, "Only JPG, PNG and WEBP images are allowed!"));

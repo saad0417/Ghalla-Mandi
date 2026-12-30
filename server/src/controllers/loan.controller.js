@@ -59,7 +59,8 @@ const createLoan = asyncHandler(async (req, res) => {
             totalAmount: principalAmount,
             breakdowns: preparedBreakdowns,
             allocations: [],
-            notes: "Loan " + loanNumber
+            notes: "Loan " + loanNumber,
+            requestId: req.requestId
         }, req.user._id, session)
 
         const [loan] = await Loan.create([{
@@ -113,13 +114,15 @@ const getAllLoans = asyncHandler(async (req, res) => {
         filter.status = status
     }
 
-    const totalLoans = await Loan.countDocuments(filter)
-
-    const loans = await Loan.find(filter)
-        .sort({loanDate: -1, _id: -1})
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .populate("customer", "name customerCode")
+    const [totalLoans, loans] = await Promise.all([
+        Loan.countDocuments(filter),
+        Loan.find(filter)
+            .sort({loanDate: -1, _id: -1})
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .populate("customer", "name customerCode")
+            .lean()
+    ])
 
     return res.status(200).json(
         new ApiResponse(
@@ -202,7 +205,8 @@ const settleLoanFromCrop = asyncHandler(async (req, res) => {
             totalAmount: cropAmount,
             breakdowns: [...paidNow, adjustment],
             allocations: [{targetType: "INVENTORY_MOVEMENT", inventoryMovement, amount: cropAmount}],
-            notes: "Crop settled against loan " + loan.loanNumber
+            notes: "Crop settled against loan " + loan.loanNumber,
+            requestId: req.requestId
         }, req.user._id, session)
 
         // Repays the loan

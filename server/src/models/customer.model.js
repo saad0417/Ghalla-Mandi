@@ -141,6 +141,8 @@ const customerSchema = new Schema({
 }, {timestamps: true})
 
 customerSchema.index({name: 1})
+customerSchema.index({createdAt: -1, _id: -1})
+customerSchema.index({currentBalance: -1, _id: 1})
 
 // CNIC and cheque images are private, so a response only gets links that expire
 customerSchema.set("toJSON", {

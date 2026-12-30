@@ -2,7 +2,7 @@ import {asyncHandler} from '../utils/asyncHandler.js'
 import {ApiError} from '../utils/ApiError.js'
 import { ApiResponse } from '../utils/ApiResponse.js'
 import {User} from '../models/user.model.js'
-import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
 import { isValidObjectId } from 'mongoose';
 import {Account} from '../models/account.model.js'
 import {Customer} from '../models/customer.model.js'
@@ -11,12 +11,17 @@ import {JournalEntry} from '../models/journalEntry.model.js'
 import {LedgerEntry} from '../models/LedgerEntry.model.js'
 import {Loan} from '../models/loan.model.js'
 import {Payment} from '../models/payment.model.js'
+import {clearAuthCookies, createSession, renewSession, setAuthCookies} from '../utils/session.js'
+import {getPageAndLimit, isText} from '../utils/validate.js'
 
 const checkPassword = (password) => {
     if(typeof password !== "string" || password.trim().length < 8)
     {
         throw new ApiError(400, "Password must be at least 8 characters!")
     }
+
+    // bcrypt ignores everything after 72 bytes
+    if(Buffer.byteLength(password) > 72) throw new ApiError(400, "Password is too long!")
 }
 
 // Stops staff from giving themselves or others more access than they have
@@ -52,25 +57,8 @@ const checkNotSelf = (user, admin) => {
     if(user._id.equals(admin._id)) throw new ApiError(400, "You cannot do this to your own account!")
 }
 
-const generateAccessRefreshToken = async (userId) => {
-    try {
-        
-        const user = await User.findById(userId)
-        const accessToken = await user.generateAccessToken()
-        const refreshToken = await user.generateRefreshToken()
-
-        user.refreshToken = refreshToken
-
-        await user.save({validateBeforeSave: false})
-
-        return {accessToken, refreshToken}
-
-    } 
-    catch (error) 
-    {
-        throw new ApiError(500, 'Something went worng while generating access and refresh token!')    
-    }
-}
+// Compared when the email does not exist, so a wrong email takes as long as a wrong password
+const UNKNOWN_USER_HASH = bcrypt.hashSync(crypto.randomUUID(), 10)
 
 const registerUser = asyncHandler(async (req, res) => {
     // 1. get details from Frontend
@@ -83,7 +71,7 @@ const registerUser = asyncHandler(async (req, res) => {
 
     const {name, email, password, phone, role, permissions} = req.body
 
-   if(!name?.trim() || !email?.trim() || !password?.trim() || !role?.trim()) 
+   if(![name, email, password, role].every(isText))
     {
         throw new ApiError(400, "Required fields are missing!");
     }
@@ -97,7 +85,7 @@ const registerUser = asyncHandler(async (req, res) => {
 
     checkGrant(req.user, role, permissions)
 
-    const existedUser = await User.findOne({email})
+    const existedUser = await User.exists({email})
 
     if(existedUser)
     {
@@ -112,26 +100,19 @@ const registerUser = asyncHandler(async (req, res) => {
         createdBy: req.user._id
     };
 
-    if(phone?.trim() !== "") userData.phone = phone
+    if(isText(phone)) userData.phone = phone.trim()
     // permissions is an array so we can trim it.
     if(permissions) userData.permissions = permissions
 
 
     const user = await User.create(userData)
 
-    const checkUserCreated = await User.findById(user._id).select("-password -refreshToken")
-
-    if(!checkUserCreated)
-    {
-        throw new ApiError(500, "Internal server error while regitering user!")
-    }
-
     return res
     .status(201)
     .json(
         new ApiResponse(
             201,
-            checkUserCreated,
+            user,
             "User Regitered Sucessfully!"
         )
     )
@@ -148,15 +129,17 @@ const loginUser = asyncHandler(async (req, res) => {
 
     const {email, password} = req.body
 
-    if(!email?.trim() || !password?.trim())
+    if(!isText(email) || !isText(password))
     {
         throw new ApiError(400, "Email & Password is required!")
     }
 
     const user = await User.findOne({email})
 
-    // Same message for both, so nobody can find out which emails have an account
-    if(!user || !await user.isPasswordCorrect(password))
+    // Same message and same time for both, so nobody can find out which emails have an account
+    const isCorrect = await bcrypt.compare(password, user?.password || UNKNOWN_USER_HASH)
+
+    if(!user || !isCorrect)
     {
         throw new ApiError(401, "Email or password is incorrect!")
     }
@@ -166,28 +149,10 @@ const loginUser = asyncHandler(async (req, res) => {
         throw new ApiError(403, "This account is deactivated!")
     }
 
-    const {accessToken, refreshToken} = await generateAccessRefreshToken(user._id)
+    const {user: loggedInUser, ...tokens} = await createSession(user._id)
 
-    const loggedInUser = await User.findByIdAndUpdate(
-        user._id,
-        {
-            $set:{
-                lastLoginAt: Date.now()
-            }
-        },{ new: true }
-    ).select("-password -refreshToken")
-
-
-
-    const options = {
-        httpOnly: true,
-        secure: true
-    }
-
-    return res
+    return setAuthCookies(res, tokens)
     .status(200)
-    .cookie("accessToken", accessToken, options)
-    .cookie("refreshToken", refreshToken, options)
     .json(
         new ApiResponse(
             200,
@@ -201,24 +166,10 @@ const loginUser = asyncHandler(async (req, res) => {
 
 const logoutUser = asyncHandler(async (req, res) => {
 
-    await User.findByIdAndUpdate(
-        req.user._id,
-        {
-            $unset:{
-                refreshToken: 1
-            }
-        },{new: true}
-    )
+    await User.updateOne({_id: req.user._id}, {$pull: {sessions: {_id: req.sessionId}}})
 
-    const options = {
-        httpOnly: true,
-        secure: true
-    }
-
-    return res
+    return clearAuthCookies(res)
     .status(200)
-    .clearCookie("accessToken", options)
-    .clearCookie("refreshToken", options)
     .json(
         new ApiResponse(
             200,
@@ -232,49 +183,15 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
     
     const incomingRefreshToken = req.cookies?.refreshToken || req.body.refreshToken
 
-    if(!incomingRefreshToken)
+    if(!isText(incomingRefreshToken))
     {
         throw new ApiError(401, "Unauthorized Request!")
     }
 
-    let decodedToken;
-    try {
-        decodedToken = jwt.verify(incomingRefreshToken, process.env.REFRESH_TOKEN_SECRET)
-    } 
-    catch (error) 
-    {
-        throw new ApiError(401, error?.message || "Invalid Refresh Token!")
-    }
+    const tokens = await renewSession(incomingRefreshToken)
 
-
-    const user = await User.findById(decodedToken?._id)
-
-    if(!user)
-    {
-        throw new ApiError(400, "Invalid Refresh Token!")
-    }
-
-    if(incomingRefreshToken !== user?.refreshToken)
-    {
-        throw new ApiError(401, "Refresh token is used or expired!")
-    }
-
-    if(!user.isActive)
-    {
-        throw new ApiError(401, "This account is deactivated!")
-    }
-
-    const { accessToken, refreshToken: newRefreshToken } = await generateAccessRefreshToken(user?._id)
-
-    const options = {
-        httpOnly: true,
-        secure: true
-    }
-
-    return res
+    return setAuthCookies(res, tokens)
     .status(200)
-    .cookie("accessToken", accessToken, options)
-    .cookie("refreshToken", newRefreshToken, options)
     .json(
         new ApiResponse(
             200,
@@ -288,19 +205,19 @@ const changeCurrentPassword = asyncHandler(async (req, res) => {
     
     const {oldPassword, newPassword} = req.body
 
-    if(!oldPassword?.trim() || !newPassword?.trim())
+    if(!isText(oldPassword) || !isText(newPassword))
     {
         throw new ApiError(400, "Please fill all the detils!")
     }
 
-    const user = await User.findById(req.user._id)
+    checkPassword(newPassword)
+
+    const user = await User.findById(req.user._id).select("+sessions")
 
     if (!user) 
     {
         throw new ApiError(404, "User not found!");
     }
-
-    checkPassword(newPassword)
 
     const isPasswordCorrect = await user.isPasswordCorrect(oldPassword)
 
@@ -309,7 +226,9 @@ const changeCurrentPassword = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Wrong Old Password!")
     }
 
-    user.password = newPassword.trim()
+    user.password = newPassword
+    // Logs out all other devices
+    user.sessions = user.sessions.filter(({_id}) => _id.equals(req.sessionId))
     await user.save()
 
     return res
@@ -325,14 +244,12 @@ const changeCurrentPassword = asyncHandler(async (req, res) => {
 
 const getCurrentUser = asyncHandler(async (req, res) => {
 
-    const user = await User.findById(req.user._id).select("-password -refreshToken")
-
     return res
     .status(200)
     .json(
         new ApiResponse(
             200,
-            user,
+            req.user,
             "Current user fetched sucessfully!"
         )
     )
@@ -346,13 +263,19 @@ const updateAccountDetails = asyncHandler(async (req, res) => {
 
     const {name, email, phone, role, permissions, isActive} = req.body
 
+    if(isActive !== undefined && typeof isActive !== "boolean")
+    {
+        throw new ApiError(400, "isActive must be true or false!")
+    }
+
     const updatedUser = {}
 
-    if(name?.trim()) updatedUser.name = name.trim()
-    if(email?.trim()) updatedUser.email = email.trim()
-    if(phone?.trim()) updatedUser.phone = phone.trim()
+    if(isText(name)) updatedUser.name = name.trim()
+    if(isText(email)) updatedUser.email = email.trim()
+    if(isText(phone)) updatedUser.phone = phone.trim()
     if(role !== undefined) updatedUser.role = role
     if(isActive !== undefined) updatedUser.isActive = isActive
+    if(isActive === false) updatedUser.sessions = []
     
     if (permissions !== undefined) 
     {
@@ -374,8 +297,8 @@ const updateAccountDetails = asyncHandler(async (req, res) => {
         {
             $set: updatedUser
         },
-        {new: true, runValidators: true}
-    ).select("-password -refreshToken")
+        {returnDocument: "after", runValidators: true}
+    ).select("-password")
 
     if(!user)
     {
@@ -398,7 +321,7 @@ const deactivateUser = asyncHandler(async (req, res) => {
     const user = await findUserToManage(req.params.userId, req.user)
     checkNotSelf(user, req.user)
 
-    await User.updateOne({_id: user._id}, {$set: {isActive: false}, $unset: {refreshToken: 1}})
+    await User.updateOne({_id: user._id}, {$set: {isActive: false, sessions: []}})
 
     return res
     .status(200)
@@ -457,21 +380,16 @@ const deleteUser = asyncHandler(async (req, res) => {
 
 const getAllUsers = asyncHandler(async (req, res) => {
 
-    const page = Number(req.query.page ?? 1)
-    const limit = Number(req.query.limit ?? 10)
+    const {page, limit, skip} = getPageAndLimit(req.query)
 
-    if(!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100)
-    {
-        throw new ApiError(400, "Invalid page or limit!")
-    }
-
-    const totalUsers = await User.countDocuments()
-
-    const users = await User.find()
-        .sort({createdAt: -1, _id: -1})
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .select("-password -refreshToken")
+    const [totalUsers, users] = await Promise.all([
+        User.countDocuments(),
+        User.find()
+            .sort({createdAt: -1, _id: -1})
+            .skip(skip)
+            .limit(limit)
+            .select("-password")
+    ])
 
     return res
     .status(200)
@@ -504,7 +422,7 @@ const resetUserPassword = asyncHandler(async (req, res) => {
     const user = await findUserToManage(req.params.userId, req.user)
 
     user.password = newPassword
-    user.refreshToken = undefined // logs the user out when the access token ends
+    user.sessions = [] // logs the user out everywhere
     await user.save()
 
     return res

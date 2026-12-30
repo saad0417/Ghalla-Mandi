@@ -107,14 +107,17 @@ const getAllMovements = asyncHandler(async (req, res) => {
     if (from) filter.date.$gte = new Date(from + "T00:00:00.000+05:00");
     if (to) filter.date.$lte = new Date(to + "T23:59:59.999+05:00");
 
-    const totalMovements = await InventoryMovement.countDocuments(filter);
-    const totalPages = Math.ceil(totalMovements / limit);
+    const [totalMovements, allMovements] = await Promise.all([
+        InventoryMovement.countDocuments(filter),
+        InventoryMovement.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate("customer", "name customerCode")
+            .lean()
+    ]);
 
-    const allMovements = await InventoryMovement.find(filter)
-        .sort({ createdAt: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .populate("customer", "name customerCode");
+    const totalPages = Math.ceil(totalMovements / limit);
 
     return res.status(200).json(
         new ApiResponse(

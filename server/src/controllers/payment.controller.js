@@ -5,7 +5,7 @@ import {LedgerEntry} from '../models/LedgerEntry.model.js';
 import {asyncHandler} from '../utils/asyncHandler.js';
 import {ApiError} from '../utils/ApiError.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
-import {deleteFromCloudinary, deleteImageByUrl, uploadOnCloudinary} from '../utils/cloudinary.js';
+import {deleteAll, deleteImageByUrl, uploadAll} from '../utils/cloudinary.js';
 import {prepareAllocations, preparePayment, sumPaisa, toPaisa} from '../utils/preparePayment.js';
 import {recordLedgerEntry} from '../utils/recordLedgerEntry.js';
 import {applyAllocation, checkCreditLimit, recordPayment, undoAllocation, undoDisbursement} from '../utils/recordPayment.js';
@@ -90,7 +90,7 @@ const createPayment = asyncHandler(async (req, res) => {
 
         if(paymentDetails.direction === "PAID") checkCreditLimit(customer, paymentDetails.totalAmount)
 
-        return recordPayment(customer, paymentDetails, req.user._id, session)
+        return recordPayment(customer, {...paymentDetails, requestId: req.requestId}, req.user._id, session)
     })
 
     return res.status(201).json(
@@ -143,13 +143,14 @@ const getAllPayments = asyncHandler(async (req, res) => {
     if(from) filter.date.$gte = new Date(from + "T00:00:00.000+05:00")
     if(to) filter.date.$lte = new Date(to + "T23:59:59.999+05:00")
 
-    const totalPayments = await Payment.countDocuments(filter)
-
-    const payments = await Payment.find(filter)
-        .sort({date: -1, _id: -1})
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .populate("customer", "name customerCode")
+    const [totalPayments, payments] = await Promise.all([
+        Payment.countDocuments(filter),
+        Payment.find(filter)
+            .sort({date: -1, _id: -1})
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .populate("customer", "name customerCode")
+    ])
 
     return res.status(200).json(
         new ApiResponse(
@@ -401,9 +402,7 @@ const updateBreakdownImage = asyncHandler(async (req, res) => {
     }
 
     const oldImageUrl = breakdown.image
-    const newImage = await uploadOnCloudinary(localPath, "payment images")
-
-    if(!newImage) throw new ApiError(502, "Error while uploading the image!")
+    const [newImage] = await uploadAll([{path: localPath, folder: "payment images"}])
 
     breakdown.image = newImage.secure_url
     payment.updatedBy = req.user._id
@@ -414,7 +413,7 @@ const updateBreakdownImage = asyncHandler(async (req, res) => {
     }
     catch (error)
     {
-        await deleteFromCloudinary(newImage.public_id)
+        await deleteAll([newImage])
         throw error
     }
 

@@ -83,13 +83,7 @@ export const prepareBreakdowns = async (breakdowns, paymentDate) => {
         throw new ApiError(400, "At least one payment breakdown is required!");
     }
 
-    const result = [];
-
-    for (const breakdown of breakdowns) {
-        result.push(await prepareBreakdown(breakdown, paymentDate));
-    }
-
-    return result;
+    return Promise.all(breakdowns.map((breakdown) => prepareBreakdown(breakdown, paymentDate)));
 };
 
 const prepareAllocation = (allocation, expectedType) => {

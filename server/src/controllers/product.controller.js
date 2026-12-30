@@ -5,12 +5,13 @@ import { Loan } from '../models/loan.model.js'
 import {asyncHandler} from '../utils/asyncHandler.js'
 import {ApiError} from '../utils/ApiError.js'
 import {ApiResponse} from '../utils/ApiResponse.js'
+import {getPageAndLimit, isText} from '../utils/validate.js'
 
 const createProduct = asyncHandler(async (req, res) => {
 
     const {productName, unitOfMeasurement, kgPerUnit} = req.body
 
-    if(!productName?.trim() || !unitOfMeasurement?.trim())
+    if(!isText(productName) || !isText(unitOfMeasurement))
     {
         throw new ApiError(400, "product name of unit of measurement is missing!")
     }
@@ -53,26 +54,19 @@ const createProduct = asyncHandler(async (req, res) => {
 
 const getAllProducts = asyncHandler(async (req, res) => {
 
-    const page = Number(req.query.page) || 1
-    const limit = Number(req.query.limit) || 10
+    const {page, limit, skip} = getPageAndLimit(req.query)
 
-    const skip = (page -1) * limit
+    const [totalProducts, allProducts] = await Promise.all([
+        Product.countDocuments(),
+        Product.find()
+            .sort({createdAt: -1, _id: -1})
+            .skip(skip)
+            .limit(limit)
+            .lean()
+    ])
 
     // it just tells the frontend that after totalProducts/limit there are total 10 pages so how products will fit on it according to 10 product limit per page
-    const totalProducts = await Product.countDocuments()
-
     const totalPages = Math.ceil(totalProducts / limit)
-
-    const allProducts = await Product.find()
-                                     .skip(skip)
-                                     .limit(limit)
-                                     .sort({createdAt: -1});
-
-
-    if(!allProducts)
-    {
-        throw new ApiError(404, "No product found!")
-    }
 
     return res
     .status(200)
@@ -160,7 +154,7 @@ const updateProduct = asyncHandler(async(req, res) => {
 
     if(!updateProduct)
     {
-        throw new ApiError(500, "Internal server error while updating product")
+        throw new ApiError(404, "No Product Found!")
     }
 
     return res
@@ -200,7 +194,7 @@ const deactivateProduct = asyncHandler(async (req, res) => {
 
     if(!deactivate)
     {
-        throw new ApiError(500, "Internal server error while deactivating product!")
+        throw new ApiError(404, "No Product Found!")
     }
 
     return res

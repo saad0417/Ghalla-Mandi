@@ -65,7 +65,7 @@ npm install
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloudinary account, used for images |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin account |
 | `NODE_ENV` | `production` on the live server, so only `CORS_ORIGIN` is allowed and internal errors are hidden |
-| `TRUST_PROXY` | Live server only: number of proxies in front of the API, usually `1`. The login limit needs it |
+| `TRUST_PROXY` | Live server only: number of proxies in front of the API, usually `1`. The request limits need it, or all users are counted as one |
 | `DB_NAME` | Optional, `ghallaMandi` if not set |
 
 Never commit this file.
@@ -96,6 +96,10 @@ Run these in the `server` folder.
 ## API
 
 Every address starts with `/api/v1`. All of them need a sign-in, except login and refresh token.
+
+- **Limits:** 300 requests a minute for each user, and 10 wrong logins in 15 minutes. After that the answer is `429`.
+- **No double payments:** send a new random `Idempotency-Key` header for each payment or loan form. If the same form is sent twice, the second answer is `409` and nothing is saved again.
+- **Devices:** a user can be signed in on up to 5 devices. A new password signs out the others.
 
 | Path | What it does |
 |---|---|

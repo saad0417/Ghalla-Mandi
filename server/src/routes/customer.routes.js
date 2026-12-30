@@ -9,6 +9,7 @@ import {
         updateCustomer,
         updateSecurityCheckImage} from '../controllers/customer.controller.js'
 import {checkPermission} from '../middlewares/auth.middleware.js'
+import { uploadLimiter } from "../middlewares/rateLimit.middleware.js";
 import { removeTempFiles, upload } from "../middlewares/multer.middleware.js";
 
 const router = Router();
@@ -16,6 +17,7 @@ const router = Router();
 router.route("/create-customer")
     .post(
         checkPermission("CUSTOMER_MANAGE"),
+        uploadLimiter,
         upload.fields([
             { name: "cnicFrontImage", maxCount: 1 },
             { name: "cnicBackImage", maxCount: 1 },
@@ -33,6 +35,7 @@ router.route("/create-customer")
     
     router.route("/update-cnic-images/:customerId").patch(
         checkPermission("CUSTOMER_MANAGE"),
+        uploadLimiter,
         upload.fields([
             { name: "cnicFrontImage", maxCount: 1 },
             { name: "cnicBackImage", maxCount: 1 },
@@ -42,6 +45,7 @@ router.route("/create-customer")
 
     router.route("/update-security-cheque-image/:customerId/:checkId").patch(
         checkPermission("CUSTOMER_MANAGE"),
+        uploadLimiter,
         upload.fields([
             { name: "securityChequeImage", maxCount: 1 }
         ]),

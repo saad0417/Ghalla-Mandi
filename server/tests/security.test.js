@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
-import { api, createBank, createCustomer, createProduct, createReceipt, createUser, expectStatus, images, start, stop } from "./helpers.js";
+import { api, createBank, createCustomer, createProduct, createReceipt, createUser, expectStatus, images, send, start, stop } from "./helpers.js";
 import { Customer } from "../src/models/customer.model.js";
 import { User } from "../src/models/user.model.js";
 
@@ -9,9 +9,14 @@ let admin;
 const guest = api();
 const login = (email, password = "password123") => guest("POST", "/auth/login", { email, password });
 
+// Logs in like a browser and returns the cookies
+const readCookies = (response) => Object.fromEntries(response.headers.getSetCookie().map((cookie) => cookie.split(";")[0].split("=")));
+const loginCookies = async (email, password = "password123") => readCookies(await send(null, "POST", "/auth/login", { email, password }));
+
 before(async () => {
     await start();
     admin = await createUser();
+    bank = await createBank();
 });
 after(stop);
 
@@ -20,7 +25,7 @@ test("a deactivated user cannot log in or use an old token", async () => {
 
     await expectStatus(login(staff.email), 200);
     await expectStatus(staff.call("GET", "/auth/get-current-user"), 200);
-    const { refreshToken } = await User.findById(staff.user._id);
+    const { refreshToken } = await loginCookies(staff.email);
 
     await expectStatus(admin.call("PATCH", `/user/deactivate-user/${staff.user._id}`), 200);
     await expectStatus(login(staff.email), 403);
@@ -64,7 +69,7 @@ test("the admin can list users and reset a password", async () => {
     const { users } = await expectStatus(admin.call("GET", "/user/get-all-users?limit=100"), 200);
 
     assert.ok(users.some(({ email }) => email === staff.email));
-    assert.ok(users.every((user) => !user.password && !user.refreshToken));
+    assert.ok(users.every((user) => !user.password && !user.sessions));
 
     await expectStatus(admin.call("PATCH", `/user/reset-password/${staff.user._id}`, { newPassword: "new-password" }), 200);
     await expectStatus(login(staff.email), 401);
@@ -102,12 +107,13 @@ test("records in use cannot be deleted", async () => {
     await expectStatus(admin.call("DELETE", `/product/delete-product/${unused._id}`), 200);
 });
 
+let bank;
 const customerForm = (guarantor, image = new Blob(["x"], { type: "image/png" })) => {
     const form = new FormData();
     const fields = {
         name: "Aslam", cnicNumber: `${Math.random()}`, address: "Lahore", customerType: "BOTH", openingBalance: "100.5",
         openingBalanceDate: "2026-01-01", creditLimit: "1000", phoneNumbers: '["0300"]', guarantor: JSON.stringify({ customer: guarantor._id }),
-        securityChecks: JSON.stringify([{ chequeNumber: "1", bank: guarantor._id, accountHolderName: "A", amount: 5, chequeDate: "2026-01-01", status: "HELD" }])
+        securityChecks: JSON.stringify([{ chequeNumber: "1", bank: bank._id, accountHolderName: "A", amount: 5, chequeDate: "2026-01-01", status: "HELD" }])
     };
 
     for (const [key, value] of Object.entries(fields)) form.append(key, value);
@@ -180,6 +186,161 @@ test("wrong urls and wrong data give a clear error", async () => {
     await expectStatus(admin.call("PATCH", `/product/update-product/${(await createProduct())._id}`, { unitOfMeasurement: "X" }), 400);
 });
 
+test("login cookies are safe and tokens are not saved in the database", async () => {
+    const staff = await createUser("MANAGER");
+    const response = await send(null, "POST", "/auth/login", { email: staff.email, password: "password123" });
+    const text = await response.text();
+    const { refreshToken } = readCookies(response);
+
+    for (const cookie of response.headers.getSetCookie()) assert.match(cookie, /Expires=.+HttpOnly; Secure; SameSite=Lax/);
+    assert.ok(!/password|sessions|tokenHash/i.test(text));
+
+    const saved = JSON.stringify(await User.findById(staff.user._id).select("+sessions").lean());
+    assert.match(saved, /tokenHash/);
+    assert.ok(!saved.includes(refreshToken));
+});
+
+test("logging out stops the token at once, but not the other device", async () => {
+    const staff = await createUser("MANAGER");
+    const [phone, laptop] = [await loginCookies(staff.email), await loginCookies(staff.email)];
+    const [onPhone, onLaptop] = [api(phone.accessToken), api(laptop.accessToken)];
+
+    await expectStatus(onPhone("POST", "/auth/logout"), 200);
+    await expectStatus(onPhone("GET", "/auth/get-current-user"), 401);
+    await expectStatus(guest("POST", "/auth/refresh-token", { refreshToken: phone.refreshToken }), 401);
+    await expectStatus(onLaptop("GET", "/auth/get-current-user"), 200);
+
+    // Changing the password logs out every other device
+    const other = await loginCookies(staff.email);
+    await expectStatus(onLaptop("PATCH", "/auth/change-password", { oldPassword: "password123", newPassword: " new password " }), 200);
+    await expectStatus(onLaptop("GET", "/auth/get-current-user"), 200);
+    await expectStatus(api(other.accessToken)("GET", "/auth/get-current-user"), 401);
+    await expectStatus(login(staff.email, " new password "), 200);
+
+    // A reset by the admin logs out all of them
+    await expectStatus(admin.call("PATCH", `/user/reset-password/${staff.user._id}`, { newPassword: "password123" }), 200);
+    await expectStatus(onLaptop("GET", "/auth/get-current-user"), 401);
+});
+
+test("a refresh token works once, and a stolen old one logs the device out", async () => {
+    const staff = await createUser("MANAGER");
+    const first = await loginCookies(staff.email);
+    const refresh = (refreshToken) => send(null, "POST", "/auth/refresh-token", { refreshToken });
+
+    const response = await refresh(first.refreshToken);
+    assert.equal(response.status, 200);
+    const second = readCookies(response);
+
+    // Two tabs at the same moment: the second one fails, but nobody is logged out
+    assert.equal((await refresh(first.refreshToken)).status, 401);
+    await expectStatus(api(second.accessToken)("GET", "/auth/get-current-user"), 200);
+
+    await User.updateOne({ _id: staff.user._id }, { $set: { "sessions.$[].renewedAt": new Date(Date.now() - 60000) } });
+    assert.equal((await refresh(first.refreshToken)).status, 401);
+    await expectStatus(api(second.accessToken)("GET", "/auth/get-current-user"), 401);
+    assert.equal((await refresh(second.refreshToken)).status, 401);
+
+    // An access token cannot be used as a refresh token
+    assert.equal((await refresh(second.accessToken)).status, 401);
+});
+
+test("another website cannot send requests with the user's cookies", async () => {
+    const bank = { bankName: "Evil", branchCode: "6666" };
+
+    for (const Origin of ["https://evil.example", "null"]) {
+        assert.equal((await send(admin.token, "POST", "/bank/create-bank", bank, { Origin })).status, 403);
+    }
+
+    const allowed = await send(admin.token, "GET", "/bank/get-all-banks", undefined, { Origin: "http://localhost:5173" });
+    assert.equal(allowed.headers.get("access-control-allow-origin"), "http://localhost:5173");
+    assert.ok(!(await allowed.json()).data?.some(({ bankName }) => bankName === "Evil"));
+
+    assert.equal(allowed.headers.get("cache-control"), "no-store");
+    assert.equal(allowed.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(allowed.headers.get("x-powered-by"), null);
+});
+
+test("wrong types and database commands in a request give 400, never a crash", async () => {
+    const product = await createProduct();
+    const staff = await createUser("MANAGER");
+
+    for (const value of [{ $gt: "" }, { a: 1 }, ["x"], 5, true, null]) {
+        await expectStatus(guest("POST", "/auth/login", { email: value, password: value }), 400);
+        await expectStatus(admin.call("POST", "/user/register", { name: value, email: value, password: value, role: value }), 400);
+        await expectStatus(admin.call("PATCH", "/auth/change-password", { oldPassword: value, newPassword: value }), 400);
+        await expectStatus(admin.call("POST", "/bank/create-bank", { bankName: value, branchCode: value }), 400);
+        await expectStatus(admin.call("POST", "/product/create-product", { productName: value, unitOfMeasurement: value }), 400);
+        assert.notEqual((await admin.call("PATCH", `/user/update-details/${staff.user._id}`, { name: value, email: value, phone: value })).status, 500);
+        assert.notEqual((await guest("POST", "/auth/refresh-token", { refreshToken: value })).status, 500);
+    }
+
+    // The text "false" must not lock the admin out
+    await expectStatus(admin.call("PATCH", `/user/update-details/${admin.user._id}`, { isActive: "false" }), 400);
+    await expectStatus(admin.call("PATCH", `/product/update-product/${product._id}`, { productName: { $set: 1 } }), 400);
+    await expectStatus(admin.call("POST", "/auth/logout", [1]), 400);
+
+    for (const query of ["page=-1", "page=x", "limit=100000", "limit=1.5", "page=1&page=2"]) {
+        for (const path of ["/cust/getAllCustomers", "/cust/search-customers", "/product", "/user/get-all-users", "/report/get-customer-balances"]) {
+            await expectStatus(admin.call("GET", `${path}?${query}`), 400);
+        }
+    }
+
+    await expectStatus(admin.call("GET", "/ledger/get-customer-ledger/abcdefghijkl"), 400);
+    await expectStatus(admin.call("PATCH", `/bank/deactivate-bank/${product._id}`), 404);
+});
+
+test("a new customer is checked before the images are uploaded", async () => {
+    const guarantor = await createCustomer(admin);
+    const uploaded = images.uploaded.length;
+    const change = (field, value) => {
+        const form = customerForm(guarantor);
+        form.set(field, value);
+        return admin.call("POST", "/cust/create-customer", form);
+    };
+
+    await expectStatus(change("guarantor", "{wrong json"), 400);
+    await expectStatus(change("guarantor", JSON.stringify({ customer: admin.user._id })), 404);
+    await expectStatus(change("cnicNumber", guarantor.cnicNumber), 409);
+    await expectStatus(change("customerType", "WRONG"), 400);
+    await expectStatus(change("phoneNumbers", "[5]"), 400);
+    assert.equal(images.uploaded.length, uploaded);
+
+    // An image that is not real is refused, and nothing is saved
+    const count = await Customer.countDocuments();
+    images.fail = true;
+    await expectStatus(admin.call("POST", "/cust/create-customer", customerForm(guarantor)), 502);
+    images.fail = false;
+    assert.equal(await Customer.countDocuments(), count);
+});
+
+test("nobody can add an image link of another file", async () => {
+    const guarantor = await createCustomer(admin);
+    const form = customerForm(guarantor);
+    const [check] = JSON.parse(form.get("securityChecks"));
+
+    form.delete("securityChequeImage");
+    form.set("securityChecks", JSON.stringify([{ ...check, securityChequeImage: "https://res.cloudinary.com/test/image/authenticated/v1/other.jpg" }]));
+
+    const { securityChecks } = await expectStatus(admin.call("POST", "/cust/create-customer", form), 201);
+    assert.equal(securityChecks[0].securityChequeImage, undefined);
+});
+
+test("one user cannot send too many requests, and others are not affected", async () => {
+    const [busy, other] = [await createUser(), await createUser()];
+    const statuses = await Promise.all(Array.from({ length: 301 }, () => busy.call("GET", "/product").then(({ status }) => status)));
+
+    assert.deepEqual([statuses.filter((status) => status === 200).length, statuses.filter((status) => status === 429).length], [300, 1]);
+    await expectStatus(other.call("GET", "/product"), 200);
+});
+
+test("changing a password is blocked after too many wrong tries", async () => {
+    const staff = await createUser("MANAGER");
+    const change = () => staff.call("PATCH", "/auth/change-password", { oldPassword: "wrong-one", newPassword: "password456" });
+
+    for (let i = 0; i < 10; i++) await expectStatus(change(), 400);
+    await expectStatus(change(), 429);
+});
+
 test("login is blocked after too many wrong passwords", async () => {
     const statuses = [];
     for (let i = 0; i < 12; i++) statuses.push((await login(admin.email, "wrong-password")).status);
@@ -187,4 +348,8 @@ test("login is blocked after too many wrong passwords", async () => {
     assert.equal(statuses[0], 401);
     assert.equal(statuses.at(-1), 429);
     await expectStatus(login(admin.email), 429);
+    await expectStatus(login(` ${admin.email.toUpperCase()}`), 429);
+
+    // Another person in the same office can still log in
+    await expectStatus(login((await createUser("MANAGER")).email), 200);
 });

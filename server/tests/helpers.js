@@ -15,11 +15,13 @@ const { User } = await import("../src/models/user.model.js");
 const { Customer } = await import("../src/models/customer.model.js");
 const { Product } = await import("../src/models/product.model.js");
 const { Bank } = await import("../src/models/bank.model.js");
+const { createSession } = await import("../src/utils/session.js");
 
 // Images are never really uploaded in tests
 export const images = { uploaded: [], deleted: [] };
 cloudinary.config({ cloud_name: "test", api_key: "key", api_secret: "secret" });
 cloudinary.uploader.upload = async (path, options) => {
+    if (images.fail) throw new Error("not a real image");
     const public_id = `${options.folder}/${randomUUID()}`;
     images.uploaded.push({ public_id, ...options });
     return { public_id, resource_type: "image", secure_url: `https://res.cloudinary.com/test/image/${options.type}/s--SIGNED--/v1/${encodeURI(public_id)}.jpg` };
@@ -44,14 +46,18 @@ export const stop = async () => {
     await mongoose.disconnect();
 };
 
-export const api = (token) => async (method, path, body) => {
+export const send = (token, method, path, body, headers) => {
     const isForm = body instanceof FormData;
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1${path}`, {
+
+    return fetch(`http://127.0.0.1:${server.address().port}/api/v1${path}`, {
         method,
-        headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(!isForm && { "Content-Type": "application/json" }) },
+        headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(!isForm && { "Content-Type": "application/json" }), ...headers },
         body: isForm ? body : body && JSON.stringify(body)
     });
+};
 
+export const api = (token) => async (...request) => {
+    const response = await send(token, ...request);
     return { status: response.status, ...await response.json() };
 };
 
@@ -65,7 +71,8 @@ export const expectStatus = async (request, status) => {
 export const createUser = async (role = "SUPER_ADMIN", permissions = []) => {
     const email = `user${++count}@test.pk`;
     const user = await User.create({ name: role, email, password: "password123", role, permissions });
-    return { user, email, call: api(await user.generateAccessToken()) };
+    const { accessToken } = await createSession(user._id);
+    return { user, email, token: accessToken, call: api(accessToken) };
 };
 
 export const createCustomer = (admin, details = {}) => {
