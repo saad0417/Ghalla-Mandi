@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c5a78" />
+    <script>
+      // Before the first paint: the theme this person chose, and the photo for those who will see the front page
+      document.documentElement.dataset.theme = localStorage.getItem("theme") === "dark" ? "dark" : "light";
+      if (localStorage.getItem("theme") === "dark") document.querySelector("[name=theme-color]").content = "#232528";
+      if (location.pathname === "/" && !localStorage.getItem("signedIn")) {
+        document.write('<link rel="preload" as="image" fetchpriority="high" href="' + (matchMedia("(width >= 64rem)").matches ? "/front.webp" : "/front-phone.webp") + '">');
+      }
+      if (localStorage.getItem("language") === "ur") {
+        document.write('<link rel="preload" href="/fonts/noto-nastaliq-urdu.woff2" as="font" type="font/woff2" crossorigin>');
+      }
+    </script>
+    <title>Ghalla Mandi</title>
+    <meta name="description" content="Grain receipts, payments and customer balances for a grain market shop, in English and Urdu." />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <div id="root">
+      <!-- Shown until the app itself has arrived: the bar, and the ear of wheat breathing slowly -->
+      <style>
+        .start { position: fixed; inset: 0; display: grid; place-items: center; color: #0c5a78; background: linear-gradient(#0c5a78 3.5rem, #fff 0); }
+        [data-theme="dark"] .start { color: #7cc4e0; background: linear-gradient(#232528 3.5rem, #131416 0); }
+        .start svg { height: 4rem; opacity: 0; animation: start 1.4s 0.3s ease-in-out infinite alternate; }
+        @keyframes start { from { opacity: 0.15; } to { opacity: 1; } }
+      </style>
+      <div class="start" aria-hidden="true"><svg viewBox="12.7 -0.4 22.6 48.7" fill="currentColor"><path d="M24.9 38.6C24.9 31.8 28.6 27.6 35 27.6C35 34.4 30.4 38.6 24.9 38.6ZM23.1 38.6C23.1 31.8 19.4 27.6 13 27.6C13 34.4 17.6 38.6 23.1 38.6ZM24.9 29.3C24.9 22.5 28.6 18.3 35 18.3C35 25.1 30.4 29.3 24.9 29.3ZM23.1 29.3C23.1 22.5 19.4 18.3 13 18.3C13 25.1 17.6 29.3 23.1 29.3ZM24.9 20C24.9 13.2 28.6 9 35 9C35 15.8 30.4 20 24.9 20ZM23.1 20C23.1 13.2 19.4 9 13 9C13 15.8 17.6 20 23.1 20ZM24 -0.1C28.6 4.5 28.6 8.4 24 12C19.4 8.4 19.4 4.5 24 -0.1ZM22.6 37.6H25.4V46.6A1.4 1.4 0 0 1 22.6 46.6Z" /></svg></div>
+    </div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

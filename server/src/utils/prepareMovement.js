@@ -2,14 +2,12 @@ import { isValidObjectId } from "mongoose";
 import { Customer } from "../models/customer.model.js";
 import { Product } from "../models/product.model.js";
 import { ApiError } from "./ApiError.js";
+import { canConvert, kilosIn } from "./units.js";
 
 export const roundMoney = (amount) =>
     Math.round((amount + Number.EPSILON) * 100) / 100;
 
-const validUnits = [
-    "MAUND", "KG", "BAG_40KG", "BAG_50KG",
-    "BAG_100KG", "QUINTAL", "TON", "PIECE"
-];
+const validUnits = Object.keys(kilosIn);
 
 const validCharges = [
     "LABOUR", "BARDANA", "TOLAI",
@@ -110,6 +108,13 @@ export const prepareMovement = async (data) => {
             throw new ApiError(500, "Invalid Stored Unit of Measurement!");
         }
 
+        // The quantity and the rate are both for this unit
+        const unitOfMeasurement = item.unitOfMeasurement ?? product.unitOfMeasurement;
+
+        if (!validUnits.includes(unitOfMeasurement) || !canConvert(unitOfMeasurement, product.unitOfMeasurement)) {
+            throw new ApiError(400, "This product cannot be counted in this unit!");
+        }
+
         if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
             throw new ApiError(400, "Item Quantity must be greater than zero!");
         }
@@ -135,7 +140,7 @@ export const prepareMovement = async (data) => {
         result.items.push({
             product: product._id,
             productName: product.productName,
-            unitOfMeasurement: product.unitOfMeasurement,
+            unitOfMeasurement,
             quantity: item.quantity,
             ratePerUnit: item.ratePerUnit,
             lineTotal,

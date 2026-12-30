@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createBank, createCustomer, createProduct, createReceipt, createUser, expectBalance, expectStatus, images, postReceipt, send, start, stop } from "./helpers.js";
+import { Product } from "../src/models/product.model.js";
 import { Customer } from "../src/models/customer.model.js";
 import { InventoryMovement } from "../src/models/inventoryMovement.model.js";
 import { LedgerEntry } from "../src/models/LedgerEntry.model.js";
@@ -81,6 +82,48 @@ test("a sale needs enough stock", async () => {
     assert.deepEqual(statuses, [200, 400]);
 
     await expectStatus(call("PATCH", `/inv/cancel-movement/${purchase._id}`), 400);
+});
+
+test("grain can be bought and sold in any unit", async () => {
+    const { call } = admin;
+    const [customer, product] = await Promise.all([createCustomer(admin), createProduct("Unit crop")]);
+    const pieces = await Product.create({ productName: "Empty sacks", unitOfMeasurement: "PIECE" });
+    const item = (unitOfMeasurement, quantity, ratePerUnit, of = product) => ({ product: of._id, unitOfMeasurement, quantity, ratePerUnit });
+    const inStock = async () => (await expectStatus(call("GET", "/report/get-stock-summary"), 200)).filter(({ productName }) => productName === "Unit crop");
+
+    // 1 ton is 25 maund. The rate is for the unit of the receipt.
+    const bought = await postReceipt(call, "INWARD", customer, product, 1, 1, { items: [item("TON", 1, 100000)] });
+    assert.equal(bought.netAmount, 100000);
+    assert.equal(bought.items[0].unitOfMeasurement, "TON");
+
+    const sold = await postReceipt(call, "OUTWARD", customer, product, 1, 1, { items: [item("BAG_50KG", 10, 5500), item("KG", 100, 98.875)] });
+    assert.equal(sold.netAmount, 55000 + 9887.5);
+
+    // 1000 - 500 - 100 = 400 kg, shown in the grain's own unit
+    const stock = await inStock();
+    assert.equal(stock.length, 1);
+    assert.deepEqual([stock[0].unitOfMeasurement, stock[0].quantityPurchased, stock[0].quantitySold, stock[0].quantityInStock], ["MAUND", 25, 15, 10]);
+
+    // The two lines together need 401 kg
+    const tooMuch = await createReceipt(call, "OUTWARD", customer, product, 1, 1, { items: [item("MAUND", 5, 4000), item("KG", 201, 100)] });
+    const refused = await call("PATCH", `/inv/post-movement/${tooMuch._id}`);
+    assert.equal(refused.status, 400);
+    assert.match(refused.message, /Available: 10 MAUND, needed: 10.025/);
+
+    await postReceipt(call, "OUTWARD", customer, product, 1, 1, { items: [item("MAUND", 5, 4000), item("KG", 200, 100)] });
+    assert.equal((await inStock())[0].quantityInStock, 0);
+
+    // Without a unit the grain's own unit is used
+    assert.equal((await createReceipt(call, "INWARD", customer, product, 2, 4000)).items[0].unitOfMeasurement, "MAUND");
+
+    // Pieces have no weight
+    const base = { customer: customer._id, movementType: "INWARD", commissionType: "PERCENTAGE", commissionValue: 0 };
+    for (const wrong of [item("PIECE", 1, 1), item("KG", 1, 1, pieces), item("SACK", 1, 1)]) {
+        await expectStatus(call("POST", "/inv/create-movement", { ...base, items: [wrong] }), 400);
+    }
+
+    // Commission for each unit needs one unit
+    await expectStatus(call("POST", "/inv/create-movement", { ...base, commissionType: "FIXED_PER_UNIT", commissionValue: 5, items: [item("KG", 1, 1), item("MAUND", 1, 1)] }), 400);
 });
 
 test("a posted receipt cannot be edited or deleted", async () => {
@@ -261,4 +304,79 @@ test("a balance that does not match the ledger is found", async () => {
     assert.deepEqual([found.customerCode, found.currentBalance, found.ledgerBalance, found.difference], [customer.customerCode, 150.5, 100, 50.5]);
     assert.equal(others.length, 0);
     assert.ok(await LedgerEntry.exists({}));
+});
+
+test("lists can be filtered by receipt number, waiting cheques and what a payment settled", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const first = await postReceipt(call, "INWARD", customer, product, 10, 100);
+    const second = await postReceipt(call, "INWARD", customer, product, 10, 100);
+    const third = await postReceipt(call, "INWARD", customer, product, 10, 100);
+
+    const payOut = (receipt, amount, breakdown) =>
+        expectStatus(pay(customer, amount, { direction: "PAID", breakdowns: [breakdown], allocations: [receiptPart(receipt, amount)] }), 201);
+
+    const inCash = await payOut(first, 1000, cash(1000));
+    const waiting = await payOut(second, 400, cheque(400));
+    await expectStatus(cancelPayment((await payOut(second, 100, cheque(100)))._id), 200);
+
+    const loan = await expectStatus(call("POST", "/loan/create-loan", { customer: customer._id, principalAmount: 500, breakdowns: [cash(500)] }), 201);
+    const repaid = await expectStatus(pay(customer, 200, { purpose: "LOAN_REPAYMENT", allocations: [loanPart(loan, 200)] }), 201);
+
+    const expectFound = async (list, query, rows) => {
+        const data = await expectStatus(call("GET", `/${list}customer=${customer._id}&${query}`), 200);
+        const [found] = Object.values(data);
+        assert.deepEqual(found.map(({ _id }) => _id), rows.map(({ _id }) => _id), query);
+    };
+    const [movements, payments, loans] = ["inv/get-all-movements?", "payment/get-all-payments?", "loan/get-all-loans?"];
+
+    const digits = Number(first.receiptNumber.slice(4));
+    for (const typed of [digits, first.receiptNumber, first.receiptNumber.toLowerCase()]) await expectFound(movements, `receiptNumber=${typed}`, [first]);
+    await expectFound(movements, "receiptNumber=abc", []);
+    await expectFound(movements, "paymentStatus=UNPAID,PARTIAL", [third, second]);
+    await expectFound(payments, "chequeStatus=PENDING", [waiting]); // not the cancelled one
+    await expectFound(payments, `receipt=${first._id}`, [inCash]);
+    await expectFound(payments, `loan=${loan._id}`, [repaid]);
+    await expectFound(loans, "status=ACTIVE,PARTIALLY_REPAID", [loan]);
+
+    for (const wrong of [`${movements}paymentStatus=UNPAID,WRONG`, `${payments}chequeStatus=WRONG`, `${payments}loan=wrong`, `${loans}status=ACTIVE,WRONG`]) {
+        await expectStatus(call("GET", `/${wrong}`), 400);
+    }
+});
+
+test("the overview adds up days, weeks and months in Pakistan time", async () => {
+    const owner = await createUser();
+    const read = async (by) => (await expectStatus(owner.call("GET", `/report/get-overview?by=${by}`), 200)).periods;
+    const [customer, product] = [await createCustomer(admin), await createProduct("Overview crop")];
+
+    for (const [by, count] of [["day", 14], ["week", 12], ["month", 12]]) assert.equal((await read(by)).length, count);
+    await expectStatus(owner.call("GET", "/report/get-overview?by=year"), 400);
+    await expectStatus(owner.call("GET", "/report/get-overview?by=constructor"), 400);
+    await expectStatus(owner.call("GET", "/report/get-overview?by=day&by=week"), 400);
+
+    // Just after midnight in Pakistan at the start of last month, which the weeks reach too
+    const before = Object.fromEntries(await Promise.all(["week", "month"].map(async (by) => [by, await read(by)])));
+    const start = before.month.at(-2).start;
+    const date = new Date(`${start}T00:30:00+05:00`).toISOString();
+    const own = { chargeType: "TOLAI", amount: 50, borneBy: "AARTI" };
+
+    await postReceipt(call, "INWARD", customer, product, 10, 100, { date, commissionValue: 5, charges: [own] });
+    const sale = await postReceipt(call, "OUTWARD", customer, product, 4, 150, { date, commissionValue: 2 });
+    await createReceipt(call, "OUTWARD", customer, product, 1, 999, { date }); // a draft
+    const payment = await expectStatus(pay(customer, 300, { date, breakdowns: [cash(100), cheque(200)], allocations: [receiptPart(sale, 300)] }), 201);
+
+    const added = async (by, matches) => {
+        const now = (await read(by)).find(matches);
+        const old = before[by].find(matches);
+        return Object.fromEntries(Object.entries(now).filter(([key]) => key !== "start").map(([key, value]) => [key, Math.round((value - old[key]) * 100) / 100]));
+    };
+    const isMonth = (period) => period.start === start;
+    // The Monday on or before that day
+    const monday = new Date(Date.parse(start) - (new Date(start).getUTCDay() + 6) % 7 * 86400000).toISOString().slice(0, 10);
+    const expected = { bought: 950, sold: 612, commission: 62, expenses: 50, netProfit: 12, moneyIn: 300, moneyOut: 0 };
+
+    assert.deepEqual(await added("month", isMonth), expected);
+    assert.deepEqual(await added("week", (period) => period.start === monday), expected);
+
+    await expectStatus(setCheque(payment, "BOUNCED"), 200);
+    assert.equal((await added("month", isMonth)).moneyIn, 100);
 });

@@ -66,6 +66,15 @@ const userSchema = new Schema({
     sessions:{
         type: [sessionSchema],
         select: false
+    },
+    // For the link in the "forgot password" email. Only a hash is saved.
+    resetTokenHash:{
+        type: String,
+        select: false
+    },
+    resetTokenExpiresAt:{
+        type: Date,
+        select: false
     }
 }, { timestamps: true });
 
@@ -74,6 +83,8 @@ userSchema.set("toJSON", {
     transform: (doc, ret) => {
         delete ret.password
         delete ret.sessions
+        delete ret.resetTokenHash
+        delete ret.resetTokenExpiresAt
         delete ret.refreshToken
 
         return ret
@@ -86,6 +97,9 @@ userSchema.pre("save", async function() {
     if(!this.isModified("password")) return
 
     this.password = await bcrypt.hash(this.password, 10)
+    // A link that was sent before does not work any more
+    this.resetTokenHash = undefined
+    this.resetTokenExpiresAt = undefined
 })
 
 userSchema.methods.isPasswordCorrect = async function(password){

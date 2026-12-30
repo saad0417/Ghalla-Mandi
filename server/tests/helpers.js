@@ -16,6 +16,7 @@ const { Customer } = await import("../src/models/customer.model.js");
 const { Product } = await import("../src/models/product.model.js");
 const { Bank } = await import("../src/models/bank.model.js");
 const { createSession } = await import("../src/utils/session.js");
+const { mail } = await import("../src/utils/mail.js");
 
 // Images are never really uploaded in tests
 export const images = { uploaded: [], deleted: [] };
@@ -27,6 +28,11 @@ cloudinary.uploader.upload = async (path, options) => {
     return { public_id, resource_type: "image", secure_url: `https://res.cloudinary.com/test/image/${options.type}/s--SIGNED--/v1/${encodeURI(public_id)}.jpg` };
 };
 cloudinary.uploader.destroy = async (public_id, options) => images.deleted.push({ public_id, ...options });
+
+// Emails are never really sent in tests
+export const mails = [];
+mail.isReady = () => true;
+mail.send = async (message) => mails.push(message);
 
 let server;
 let count = 0;

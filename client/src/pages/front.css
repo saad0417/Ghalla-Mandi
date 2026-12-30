@@ -1,0 +1,239 @@
+/* Only for the front page */
+/* The photo comes up slowly beside the words, so they stand on the plain colour of the page */
+.hero-picture {
+    mask-image: linear-gradient(180deg, transparent 6%, rgb(0 0 0 / 0.26) 20%, rgb(0 0 0 / 0.76) 40%, #000 58%);
+}
+
+@media (width >= 64rem) {
+    .hero-picture {
+        mask-image: linear-gradient(90deg, transparent 10%, rgb(0 0 0 / 0.07) 18%, rgb(0 0 0 / 0.28) 28%, rgb(0 0 0 / 0.62) 41%, rgb(0 0 0 / 0.88) 54%, #000 68%);
+    }
+}
+
+/* Softer light on the photo at night */
+[data-theme="dark"] .hero-picture {
+    filter: brightness(0.82);
+}
+
+/* The first words stand where the leaves of that side would fall */
+html:has(.hero-picture) .drift-start {
+    display: none;
+}
+
+/* A paper receipt with torn edges and one fold. It is paper at night too, so it keeps the light colours. */
+.paper {
+    --fold: 37%; /* between two lines of the sum */
+    --color-ink: #1b1d24;
+    --color-second: #3a3e49;
+    --color-blue: #0c5a78;
+    --color-line: #c6d0d4;
+    --color-edge: #6b7f87;
+    position: relative;
+    isolation: isolate;
+    color: var(--color-ink);
+    transform: rotate(-1.2deg);
+}
+
+[dir="rtl"] .paper {
+    --fold: 34.5%;
+}
+
+.paper::before,
+.paper::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+}
+
+.paper::before {
+    inset: 5px 2px;
+    z-index: -2;
+    box-shadow: 0 0 6px rgb(0 0 0 / 0.26), 0 20px 34px rgb(0 0 0 / 0.2);
+}
+
+.paper::after {
+    inset: 0;
+    background: linear-gradient(#fdfdfc, #f4f4f2 calc(var(--fold) - 0.3%), #dfdfdb var(--fold), #fcfcfb calc(var(--fold) + 0.5%), #f3f3f1);
+    mask:
+        radial-gradient(circle 6px at 50% 0, transparent 97%, #000) 0 0 / 18px 51% round,
+        radial-gradient(circle 6px at 50% 100%, transparent 97%, #000) 0 100% / 18px 51% round;
+    mask-repeat: round no-repeat;
+}
+
+[data-theme="dark"] .paper::after {
+    filter: brightness(0.93);
+}
+
+/* The open account book. The fold between its pages lies across on a phone and upright on a computer. */
+.book {
+    --sheet: #fff;
+    --shade: 20 50 62;
+    position: relative;
+    display: grid;
+    border-radius: 12px;
+    background: var(--sheet);
+    box-shadow: 0 5px 0 -1px var(--sheet), 0 6px 0 -1px var(--color-line), 0 11px 0 -3px var(--sheet), 0 12px 0 -3px var(--color-line), 0 30px 48px rgb(var(--shade) / 0.18);
+}
+
+[data-theme="dark"] .book {
+    --sheet: #25272b;
+    --shade: 0 0 0;
+    --deep: 0.5;
+}
+
+.book-page {
+    border-radius: 0 0 12px 12px;
+    background: linear-gradient(rgb(var(--shade) / 0.16), rgb(var(--shade) / 0.04) 14px, transparent 40px) var(--sheet);
+}
+
+@media (width >= 64rem) {
+    .paper {
+        transform: rotate(-2deg);
+    }
+
+    .book {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .book-page {
+        border-radius: 0;
+        border-start-end-radius: 12px;
+        border-end-end-radius: 12px;
+        background: var(--sheet);
+    }
+
+    .book::after {
+        content: "";
+        position: absolute;
+        inset: 0 43%;
+        pointer-events: none;
+        background: linear-gradient(90deg, transparent, rgb(var(--shade) / 0.06) 36%, rgb(var(--shade) / var(--deep, 0.24)) 50%, rgb(var(--shade) / 0.06) 64%, transparent);
+    }
+
+}
+
+/* Without movement everything is simply there */
+@media (prefers-reduced-motion: no-preference) {
+    html:has(.hero-picture) {
+        scroll-behavior: smooth;
+    }
+
+    /* Choosing the other sample: the old words fade out quickly, the new ones come up slowly */
+    .turn {
+        transition: opacity 280ms ease-out, transform 280ms var(--ease-out);
+    }
+
+    .turn.is-leaving {
+        opacity: 0;
+        transform: translateY(6px);
+        transition-duration: 130ms;
+    }
+
+    /* The messages arrive one after the other, once */
+    .note {
+        animation: note 620ms calc(700ms + var(--at) * 480ms) var(--ease-out) both;
+    }
+
+    .reveal .word {
+        display: inline-block;
+        opacity: 0;
+        transform: translateY(0.5em);
+    }
+
+    .reveal.is-seen .word {
+        opacity: 1;
+        transform: none;
+        transition: opacity 500ms ease-out, transform 700ms var(--ease-out);
+        transition-delay: calc(var(--at) * 25ms);
+    }
+
+    h2.reveal.is-seen .word {
+        transition-delay: calc(var(--at) * 70ms);
+    }
+
+    /* The page of the customers is turned open when the book comes on the screen */
+    @media (width >= 64rem) {
+        .book {
+            perspective: 2400px;
+        }
+
+        .book-page {
+            transform-origin: left;
+            transform: rotateY(var(--turned, -88deg));
+        }
+
+        [dir="rtl"] .book-page {
+            --turned: 88deg;
+            transform-origin: right;
+        }
+
+        .book.is-seen .book-page {
+            transform: none;
+            transition: transform 900ms var(--ease-out);
+        }
+    }
+
+    /* The example waits until it is on the screen, then it writes itself:
+       the sentence word by word, the lines it is made of, the total, and at last the yellow mark. */
+    .writes-itself .word,
+    .writes-itself dl > div,
+    .writes-itself .result {
+        opacity: 0;
+    }
+
+    .writes-itself .mark {
+        clip-path: inset(0 100% 0 0);
+    }
+
+    .writes-itself.is-seen .word {
+        animation: word 260ms calc(var(--at) * 65ms) var(--ease-out) forwards;
+    }
+
+    .writes-itself.is-seen dl > div {
+        animation: line 420ms var(--ease-out) forwards;
+        animation-delay: 1000ms;
+    }
+
+    .writes-itself.is-seen dl > div:nth-child(2) { animation-delay: 1130ms; }
+    .writes-itself.is-seen dl > div:nth-child(3) { animation-delay: 1230ms; }
+
+    .writes-itself.is-seen dl > div:last-child {
+        animation-name: total;
+        animation-duration: 560ms;
+        animation-delay: 1420ms;
+    }
+
+    .writes-itself.is-seen .result {
+        animation: word 400ms 1720ms var(--ease-out) forwards;
+    }
+
+    .writes-itself.is-seen .mark {
+        animation: mark 420ms 2000ms var(--ease-out) forwards;
+    }
+
+    [dir="rtl"] .writes-itself .mark {
+        clip-path: inset(0 0 0 100%);
+    }
+}
+
+@keyframes note {
+    from { opacity: 0; transform: translateY(16px) scale(0.96); }
+}
+
+@keyframes word {
+    to { opacity: 1; }
+}
+
+@keyframes line {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; }
+}
+
+@keyframes total {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; }
+}
+
+@keyframes mark {
+    to { clip-path: inset(0); }
+}

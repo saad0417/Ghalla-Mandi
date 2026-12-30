@@ -8,6 +8,7 @@ import {ApiError} from '../utils/ApiError.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import {findBalanceMismatches} from '../utils/findBalanceMismatches.js';
 import {getPageAndLimit} from '../utils/validate.js';
+import {canConvert, convertQuantity} from '../utils/units.js'
 
 
 const getPagination = (page, limit, total) => ({
@@ -55,6 +56,16 @@ const getDateFilter = (from, to) => {
 // Adds a field only when the condition is true, and rounds the total to 2 decimals
 const sumIf = (condition, field) => ({$sum: {$cond: [condition, field, 0]}})
 const money = (field) => ({$round: [field, 2]})
+
+// One row for each part of a payment. ADJUSTMENT is not real money, and a bounced cheque never arrived.
+const realMoney = (dateFilter) => [
+    {$match: {status: {$ne: "CANCELLED"}, ...dateFilter}},
+    {$unwind: "$breakdowns"},
+    {$match: {
+        "breakdowns.method": {$ne: "ADJUSTMENT"},
+        "breakdowns.clearanceStatus": {$ne: "BOUNCED"}
+    }}
+]
 
 // The Aarti's own charges on one receipt
 const aartiCharges = {
@@ -190,6 +201,89 @@ const getOutstandingLoans = asyncHandler(async (req, res) => {
     )
 })
 
+// How many periods one overview shows
+const PERIODS = {day: 14, week: 12, month: 12}
+
+// The first day of the last periods, oldest first. Days are counted in Pakistan and weeks start on Monday.
+const getPeriodStarts = (by) => {
+
+    const today = new Date(Date.now() + 5 * 60 * 60 * 1000)
+    const year = today.getUTCFullYear()
+    const month = today.getUTCMonth()
+    const day = today.getUTCDate()
+    const monday = day - (today.getUTCDay() + 6) % 7
+
+    const startOf = {
+        day: (ago) => Date.UTC(year, month, day - ago),
+        week: (ago) => Date.UTC(year, month, monday - 7 * ago),
+        month: (ago) => Date.UTC(year, month - ago, 1)
+    }[by]
+
+    return Array.from({length: PERIODS[by]}, (_, index) => new Date(startOf(PERIODS[by] - 1 - index)).toISOString().slice(0, 10))
+}
+
+// Trade, money and profit of the last days, weeks or months, for the graphs of the owner
+const getOverview = asyncHandler(async (req, res) => {
+
+    const {by = "day"} = req.query
+
+    if(typeof by !== "string" || !Object.hasOwn(PERIODS, by)) throw new ApiError(400, "Invalid period! Use day, week or month")
+
+    const starts = getPeriodStarts(by)
+    const dateFilter = getDateFilter(starts[0])
+    const start = {$dateToString: {
+        date: {$dateTrunc: {date: "$date", unit: by, timezone: "+05:00", startOfWeek: "monday"}},
+        format: "%Y-%m-%d",
+        timezone: "+05:00"
+    }}
+
+    const [movements, payments] = await Promise.all([
+        InventoryMovement.aggregate([
+            {$match: {status: "POSTED", ...dateFilter}},
+            {$group: {
+                _id: start,
+                bought: sumIf({$eq: ["$movementType", "INWARD"]}, "$netAmount"),
+                sold: sumIf({$eq: ["$movementType", "OUTWARD"]}, "$netAmount"),
+                commission: {$sum: "$commissionAmount"},
+                expenses: {$sum: aartiCharges}
+            }},
+            {$project: {
+                bought: money("$bought"),
+                sold: money("$sold"),
+                commission: money("$commission"),
+                expenses: money("$expenses"),
+                netProfit: money({$subtract: ["$commission", "$expenses"]})
+            }}
+        ]),
+
+        Payment.aggregate([
+            ...realMoney(dateFilter),
+            {$group: {
+                _id: start,
+                moneyIn: sumIf({$eq: ["$direction", "RECEIVED"]}, "$breakdowns.amount"),
+                moneyOut: sumIf({$eq: ["$direction", "PAID"]}, "$breakdowns.amount")
+            }},
+            {$project: {moneyIn: money("$moneyIn"), moneyOut: money("$moneyOut")}}
+        ])
+    ])
+
+    const periods = starts.map((start) => {
+
+        const {bought = 0, sold = 0, commission = 0, expenses = 0, netProfit = 0} = movements.find(({_id}) => _id === start) || {}
+        const {moneyIn = 0, moneyOut = 0} = payments.find(({_id}) => _id === start) || {}
+
+        return {start, bought, sold, commission, expenses, netProfit, moneyIn, moneyOut}
+    })
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            {by, periods},
+            "Overview Fetched Successfully!"
+        )
+    )
+})
+
 // Net profit = commission earned - charges paid by the Aarti
 const getProfitReport = asyncHandler(async (req, res) => {
 
@@ -249,14 +343,8 @@ const getDailySummary = asyncHandler(async (req, res) => {
             {$project: {count: 1, amount: money("$amount"), commission: money("$commission")}}
         ]),
 
-        // ADJUSTMENT is not real money, and a bounced cheque never arrived
         Payment.aggregate([
-            {$match: {status: {$ne: "CANCELLED"}, ...dateFilter}},
-            {$unwind: "$breakdowns"},
-            {$match: {
-                "breakdowns.method": {$ne: "ADJUSTMENT"},
-                "breakdowns.clearanceStatus": {$ne: "BOUNCED"}
-            }},
+            ...realMoney(dateFilter),
             {$group: {
                 _id: "$direction",
                 total: {$sum: "$breakdowns.amount"},
@@ -299,11 +387,9 @@ const getDailySummary = asyncHandler(async (req, res) => {
 
 const getStockSummary = asyncHandler(async (req, res) => {
 
-    const products = await InventoryMovement.aggregate([
+    const rows = await InventoryMovement.aggregate([
         {$match: {status: "POSTED"}},
         {$unwind: "$items"},
-
-        // The unit is also grouped, because a product's unit can change after old receipts
         {$group: {
             _id: {product: "$items.product", unit: "$items.unitOfMeasurement"},
             receiptName: {$last: "$items.productName"},
@@ -316,13 +402,36 @@ const getStockSummary = asyncHandler(async (req, res) => {
             product: "$_id.product",
             // A deleted product still shows the name saved on its receipts
             productName: {$ifNull: [{$first: "$product.productName"}, "$receiptName"]},
-            unitOfMeasurement: "$_id.unit",
-            quantityPurchased: {$round: ["$purchased", 3]},
-            quantitySold: {$round: ["$sold", 3]},
-            quantityInStock: {$round: [{$subtract: ["$purchased", "$sold"]}, 3]}
+            unit: "$_id.unit",
+            productUnit: {$first: "$product.unitOfMeasurement"},
+            purchased: 1,
+            sold: 1
         }},
-        {$sort: {productName: 1, unitOfMeasurement: 1}}
+        {$sort: {productName: 1, unit: 1}}
     ])
+
+    // Receipts can use any unit, the stock of a product is counted in its own unit
+    const stock = new Map()
+
+    for(const {product, productName, unit, productUnit, purchased, sold} of rows)
+    {
+        const unitOfMeasurement = canConvert(unit, productUnit) ? productUnit : unit
+        const key = `${product}-${unitOfMeasurement}`
+        const total = stock.get(key) || {product, productName, unitOfMeasurement, purchased: 0, sold: 0}
+
+        total.purchased += convertQuantity(purchased, unit, unitOfMeasurement)
+        total.sold += convertQuantity(sold, unit, unitOfMeasurement)
+        stock.set(key, total)
+    }
+
+    const round = (quantity) => Math.round(quantity * 1000) / 1000
+
+    const products = [...stock.values()].map(({purchased, sold, ...product}) => ({
+        ...product,
+        quantityPurchased: round(purchased),
+        quantitySold: round(sold),
+        quantityInStock: round(purchased - sold)
+    }))
 
     return res.status(200).json(
         new ApiResponse(
@@ -351,6 +460,7 @@ export {getCustomerBalances,
         getOutstandingLoans,
         getProfitReport,
         getDailySummary,
+        getOverview,
         getStockSummary,
         getBalanceMismatches
     }

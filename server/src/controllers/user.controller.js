@@ -3,6 +3,7 @@ import {ApiError} from '../utils/ApiError.js'
 import { ApiResponse } from '../utils/ApiResponse.js'
 import {User} from '../models/user.model.js'
 import bcrypt from "bcrypt";
+import { createHash, randomBytes } from "node:crypto";
 import { isValidObjectId } from 'mongoose';
 import {Account} from '../models/account.model.js'
 import {Customer} from '../models/customer.model.js'
@@ -12,6 +13,7 @@ import {LedgerEntry} from '../models/LedgerEntry.model.js'
 import {Loan} from '../models/loan.model.js'
 import {Payment} from '../models/payment.model.js'
 import {clearAuthCookies, createSession, renewSession, setAuthCookies} from '../utils/session.js'
+import {mail} from '../utils/mail.js'
 import {getPageAndLimit, isText} from '../utils/validate.js'
 
 const checkPassword = (password) => {
@@ -436,6 +438,79 @@ const resetUserPassword = asyncHandler(async (req, res) => {
     )
 })
 
+const RESET_MINUTES = 30
+
+const hashToken = (token) => createHash("sha256").update(token).digest("hex")
+
+// Sends a link for a new password. The answer is the same for an unknown email, so nobody can find out who works here.
+const forgotPassword = asyncHandler(async (req, res) => {
+
+    const {email} = req.body
+
+    if(!isText(email)) throw new ApiError(400, "Email is required!")
+
+    if(!mail.isReady()) throw new ApiError(503, "Email is not set up!")
+
+    const token = randomBytes(32).toString("hex")
+
+    const user = await User.findOneAndUpdate(
+        { email: email.trim().toLowerCase(), isActive: true },
+        { $set: { resetTokenHash: hashToken(token), resetTokenExpiresAt: new Date(Date.now() + RESET_MINUTES * 60 * 1000) } }
+    )
+
+    if(user)
+    {
+        // The part after # is never sent to a server, so the token is in no log
+        const link = `${process.env.CORS_ORIGIN}/new-password#${token}`
+
+        // Not awaited, because the wait would show that the email exists
+        mail.send({
+            to: user.email,
+            subject: "Your new password for Ghalla Mandi",
+            text: `Open this link to choose a new password. It works once, for ${RESET_MINUTES} minutes.\n\n${link}\n\nIf you did not ask for it, do nothing. Your password stays the same.\n\nنیا پاس ورڈ لگانے کے لیے اوپر والا لنک کھولیں۔ یہ ${RESET_MINUTES} منٹ تک ایک بار چلے گا۔ اگر آپ نے نہیں کہا تو کچھ نہ کریں، آپ کا پاس ورڈ وہی رہے گا۔`
+        }).catch((error) => console.error("The password email was not sent:", error.message))
+    }
+
+    return res
+    .status(200)
+    .json(
+        new ApiResponse(
+            200,
+            {},
+            "If this email has an account, a link was sent to it!"
+        )
+    )
+})
+
+// The new password for the link in the email
+const setForgottenPassword = asyncHandler(async (req, res) => {
+
+    const {token, newPassword} = req.body
+
+    checkPassword(newPassword)
+
+    const user = isText(token) && await User.findOne({
+        resetTokenHash: hashToken(token),
+        resetTokenExpiresAt: { $gt: new Date() },
+        isActive: true
+    })
+
+    if(!user) throw new ApiError(400, "This link is used or expired!")
+
+    user.password = newPassword
+    user.sessions = [] // logs the user out everywhere
+    await user.save()
+
+    return res
+    .status(200)
+    .json(
+        new ApiResponse(
+            200,
+            {},
+            "Password Reset Successfully!"
+        )
+    )
+})
 
 export {
     registerUser,
@@ -449,5 +524,7 @@ export {
     reactivateUser,
     deleteUser,
     getAllUsers,
-    resetUserPassword
+    resetUserPassword,
+    forgotPassword,
+    setForgottenPassword
 }

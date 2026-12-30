@@ -104,7 +104,7 @@ const createPayment = asyncHandler(async (req, res) => {
 
 const getAllPayments = asyncHandler(async (req, res) => {
 
-    const {customer, direction, status, from, to} = req.query
+    const {customer, direction, status, chequeStatus, receipt, loan, from, to} = req.query
     const page = Number(req.query.page ?? 1)
     const limit = Number(req.query.limit ?? 10)
     const filter = {}
@@ -118,6 +118,22 @@ const getAllPayments = asyncHandler(async (req, res) => {
     {
         if(!isValidObjectId(customer)) throw new ApiError(400, "Invalid Customer ID!")
         filter.customer = customer
+    }
+
+    // Payments that settled this receipt or repaid this loan
+    for(const [field, value] of Object.entries({"allocations.inventoryMovement": receipt, "allocations.loan": loan}))
+    {
+        if(value === undefined) continue
+        if(!isValidObjectId(value)) throw new ApiError(400, "Invalid receipt or loan ID!")
+        filter[field] = value
+    }
+
+    // Payments with a cheque that is still waiting, has cleared or has bounced
+    if(chequeStatus !== undefined)
+    {
+        if(!["PENDING", "CLEARED", "BOUNCED"].includes(chequeStatus)) throw new ApiError(400, "Invalid cheque status!")
+        filter["breakdowns.clearanceStatus"] = chequeStatus
+        filter.status = {$ne: "CANCELLED"}
     }
 
     for(const [field, value] of Object.entries({direction, status}))

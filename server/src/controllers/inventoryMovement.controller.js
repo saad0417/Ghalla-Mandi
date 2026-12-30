@@ -46,7 +46,7 @@ const createMovement = asyncHandler(async (req, res) => {
 
 const getAllMovements = asyncHandler(async (req, res) => {
 
-    const { status = "ALL", customer, movementType, paymentStatus, from, to } = req.query;
+    const { status = "ALL", customer, movementType, paymentStatus, receiptNumber, from, to } = req.query;
     const page = Number(req.query.page ?? 1);
     const limit = Number(req.query.limit ?? 10);
 
@@ -82,12 +82,20 @@ const getAllMovements = asyncHandler(async (req, res) => {
         filter.movementType = movementType;
     }
 
+    // One or more, for example UNPAID,PARTIAL
     if (paymentStatus !== undefined) {
-        if (!["UNPAID", "PARTIAL", "SETTLED"].includes(paymentStatus)) {
+        const statuses = String(paymentStatus).split(",");
+
+        if (statuses.some((value) => !["UNPAID", "PARTIAL", "SETTLED"].includes(value))) {
             throw new ApiError(400, "Invalid Payment Status!");
         }
 
-        filter.paymentStatus = paymentStatus;
+        filter.paymentStatus = { $in: statuses };
+    }
+
+    // 12, 0012 and RCP-0012 are the same receipt
+    if (receiptNumber !== undefined) {
+        filter.receiptNumber = "RCP-" + String(receiptNumber).replace(/\D/g, "").replace(/^0+/, "").padStart(4, "0");
     }
 
     for (const date of [from, to]) {
