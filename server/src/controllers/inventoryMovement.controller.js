@@ -7,7 +7,10 @@ import {ApiError} from '../utils/ApiError.js';
 import { InventoryMovement } from '../models/inventoryMovement.model.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import generateCode from '../utils/generateCode.js';
-import { prepareMovement } from '../utils/prepareMovement.js';
+import { LedgerEntry } from '../models/LedgerEntry.model.js';
+import { prepareMovement, roundMoney } from '../utils/prepareMovement.js';
+import { recordLedgerEntry } from '../utils/recordLedgerEntry.js';
+import { requireStock } from '../utils/requireStock.js';
 
 
 const createMovement = asyncHandler(async (req, res) => {
@@ -43,9 +46,13 @@ const createMovement = asyncHandler(async (req, res) => {
 
 const getAllMovements = asyncHandler(async (req, res) => {
 
-    const { status = "ALL" } = req.query;
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 10;
+    const { status = "ALL", customer, movementType, paymentStatus, from, to } = req.query;
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 10);
+
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new ApiError(400, "Invalid page or limit!");
+    }
 
     const skip = (page - 1) * limit;
 
@@ -59,18 +66,55 @@ const getAllMovements = asyncHandler(async (req, res) => {
         filter.status = status;
     }
 
+    if (customer !== undefined) {
+        if (!isValidObjectId(customer)) {
+            throw new ApiError(400, "Invalid Customer ID!");
+        }
+
+        filter.customer = customer;
+    }
+
+    if (movementType !== undefined) {
+        if (!["INWARD", "OUTWARD"].includes(movementType)) {
+            throw new ApiError(400, "Invalid Movement Type!");
+        }
+
+        filter.movementType = movementType;
+    }
+
+    if (paymentStatus !== undefined) {
+        if (!["UNPAID", "PARTIAL", "SETTLED"].includes(paymentStatus)) {
+            throw new ApiError(400, "Invalid Payment Status!");
+        }
+
+        filter.paymentStatus = paymentStatus;
+    }
+
+    for (const date of [from, to]) {
+        if (date === undefined) continue;
+
+        if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+            throw new ApiError(400, "Invalid date! Use YYYY-MM-DD");
+        }
+    }
+
+    if (from && to && from > to) {
+        throw new ApiError(400, "Invalid date range!");
+    }
+
+    // Days start and end on Pakistan time
+    if (from || to) filter.date = {};
+    if (from) filter.date.$gte = new Date(from + "T00:00:00.000+05:00");
+    if (to) filter.date.$lte = new Date(to + "T23:59:59.999+05:00");
+
     const totalMovements = await InventoryMovement.countDocuments(filter);
     const totalPages = Math.ceil(totalMovements / limit);
 
     const allMovements = await InventoryMovement.find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
-        .limit(limit);
-
-    if (allMovements.length === 0) 
-    {
-        throw new ApiError(404, "No Inventory Movements Found!");
-    }
+        .limit(limit)
+        .populate("customer", "name customerCode");
 
     return res.status(200).json(
         new ApiResponse(
@@ -103,7 +147,8 @@ const getMovementById = asyncHandler(async(req, res) => {
         throw new ApiError(400, "Invalid Movemnet ID!")
     }
 
-    const inventoryMovement = await InventoryMovement.findById(movementId);
+    const inventoryMovement = await InventoryMovement.findById(movementId)
+        .populate("customer", "name customerCode");
 
     if(!inventoryMovement)
     {
@@ -124,7 +169,6 @@ const getMovementById = asyncHandler(async(req, res) => {
 const updateMovement = asyncHandler(async (req, res) => {
 
     // For now only draft movement can be updated!
-
     const { movementId } = req.params;
 
     if (!isValidObjectId(movementId)) 
@@ -194,6 +238,7 @@ const updateMovement = asyncHandler(async (req, res) => {
 
     movement.updatedBy = req.user._id;
 
+    // Do not save if someone posted this movement in the meantime
     movement.$where = {status: "DRAFT"};
     await movement.save();
 
@@ -231,11 +276,6 @@ const postMovement = asyncHandler(async(req, res) => {
             throw new ApiError(400, "Only DRAFT movements can be posted!")
         }
 
-        if(inventoryMovement.movementType === "OUTWARD" && inventoryMovement.items.some(item => item.quantity > item.product.stock))
-        {
-            throw new ApiError(400, "Insufficient stock for one or more items!")
-        }
-
         const customer = await Customer.findById(inventoryMovement.customer).session(session)
 
         if(!customer)
@@ -248,26 +288,31 @@ const postMovement = asyncHandler(async(req, res) => {
             throw new ApiError(400, "Customer is inactive!")
         }
 
-        if(inventoryMovement.movementType === "OUTWARD")
-        {
-            customer.currentBalance += inventoryMovement.netAmount
+        const {netAmount} = inventoryMovement
+        const isOutward = inventoryMovement.movementType === "OUTWARD"
 
-            if(customer.currentBalance > customer.creditLimit)
-            {
-                throw new ApiError(400, "Customer credit limit exceeded!")
-            }
-        }
-        else
+        if(isOutward && roundMoney(customer.currentBalance + netAmount) > customer.creditLimit)
         {
-            customer.currentBalance -= inventoryMovement.netAmount
+            throw new ApiError(400, "Customer credit limit exceeded!")
         }
+
+        if(isOutward) await requireStock(inventoryMovement.items, session)
 
         inventoryMovement.status = "POSTED"
         inventoryMovement.updatedBy = req.user._id
 
         await inventoryMovement.save({session})
 
-        await customer.save({session})
+        await recordLedgerEntry(customer, {
+            date: inventoryMovement.date,
+            entryType: isOutward ? "CROP_SALE" : "CROP_PURCHASE",
+            narration: "Receipt " + inventoryMovement.receiptNumber,
+            debit: isOutward ? netAmount : 0,
+            credit: isOutward ? 0 : netAmount,
+            sourceType: "INVENTORY_MOVEMENT",
+            sourceId: inventoryMovement._id,
+            createdBy: req.user._id
+        }, session)
 
         return inventoryMovement
     })
@@ -312,6 +357,12 @@ const cancelMovement = asyncHandler(async(req, res) => {
             throw new ApiError(400, "Reverse the payments before cancelling this movement!")
         }
 
+        // The crop of a purchase may already be sold
+        if(status === "POSTED" && inventoryMovement.movementType === "INWARD")
+        {
+            await requireStock(inventoryMovement.items, session)
+        }
+
         const entries = await JournalEntry.find({
             sourceType: "INVENTORY_MOVEMENT",
             sourceId: movementId
@@ -333,8 +384,37 @@ const cancelMovement = asyncHandler(async(req, res) => {
 
             if(!customer) throw new ApiError(404, "Customer not found!")
 
-            customer.currentBalance += inventoryMovement.movementType === "OUTWARD" ? -netAmount : netAmount
-            await customer.save({session})
+            const original = await LedgerEntry.findOne({
+                sourceType: "INVENTORY_MOVEMENT",
+                sourceId: inventoryMovement._id,
+                reversalOf: null
+            }).session(session)
+
+            if(original)
+            {
+                original.isReversed = true
+                await original.save({session})
+
+                await recordLedgerEntry(customer, {
+                    date: new Date(),
+                    entryType: original.entryType,
+                    narration: "Cancelled receipt " + inventoryMovement.receiptNumber,
+                    debit: original.credit,
+                    credit: original.debit,
+                    sourceType: "INVENTORY_MOVEMENT",
+                    sourceId: inventoryMovement._id,
+                    reversalOf: original._id,
+                    createdBy: req.user._id
+                }, session)
+            }
+            else
+            {
+                // Posted before the ledger existed, so there is no row to reverse
+                customer.currentBalance = roundMoney(
+                    customer.currentBalance + (inventoryMovement.movementType === "OUTWARD" ? -netAmount : netAmount)
+                )
+                await customer.save({session})
+            }
         }
 
         const [entry] = entries
@@ -394,7 +474,10 @@ const deleteDraftMovement = asyncHandler(async(req, res) => {
         throw new ApiError(400, "Only DRAFT movements can be deleted!")
     }
 
-    await InventoryMovement.findByIdAndDelete(movementId)
+    // The status is checked again, so a movement posted in the meantime is never deleted
+    const {deletedCount} = await InventoryMovement.deleteOne({_id: movementId, status: "DRAFT"})
+
+    if(deletedCount === 0) throw new ApiError(409, "This movement was changed by someone else! Reload and try again.")
 
     return res.status(200).json(
         new ApiResponse(

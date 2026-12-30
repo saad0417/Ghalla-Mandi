@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import mongoose from "mongoose";
 import connectDB from "../db/index.js";
 import { User } from "../models/user.model.js";
 

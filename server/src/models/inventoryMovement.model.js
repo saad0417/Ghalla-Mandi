@@ -165,4 +165,9 @@ const inventoryMovementSchema = new Schema({
     }
 }, { timestamps: true })
 
+inventoryMovementSchema.index({ customer: 1, date: -1 })
+inventoryMovementSchema.index({ paymentStatus: 1 })
+inventoryMovementSchema.index({ "items.product": 1 })
+
+
 export const InventoryMovement = mongoose.model("InventoryMovement", inventoryMovementSchema)

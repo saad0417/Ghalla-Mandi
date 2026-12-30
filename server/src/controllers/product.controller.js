@@ -1,5 +1,7 @@
 import mongoose, {isValidObjectId} from 'mongoose'
 import { Product } from "../models/product.model.js";
+import { InventoryMovement } from '../models/inventoryMovement.model.js'
+import { Loan } from '../models/loan.model.js'
 import {asyncHandler} from '../utils/asyncHandler.js'
 import {ApiError} from '../utils/ApiError.js'
 import {ApiResponse} from '../utils/ApiResponse.js'
@@ -224,6 +226,11 @@ const deleteProduct = asyncHandler(async (req, res) => {
     if(!isValidObjectId(productId))
     {
         throw new ApiError(400, "Invalid Product Id!")
+    }
+
+    if(await InventoryMovement.exists({"items.product": productId}) || await Loan.exists({expectedSettlementProduct: productId}))
+    {
+        throw new ApiError(409, "This product is used in receipts or loans, deactivate it instead!")
     }
 
     const deleteProduct = await Product.findByIdAndDelete(productId)

@@ -2,23 +2,35 @@ import express from 'express'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
 import { errorHandler } from './middlewares/error.middleware.js';
+import { requestLogger } from './middlewares/logger.middleware.js';
+import { ApiError } from './utils/ApiError.js';
 
 const app = express()
 
-const allowedOrigins = [
-    process.env.CORS_ORIGIN,
+// Number of proxies in front of the server in production, so the login limit sees the real address
+app.set("trust proxy", Number(process.env.TRUST_PROXY) || 0)
+app.disable("x-powered-by")
+
+const localOrigins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:3000",
     "http://127.0.0.1:3000"
+];
+
+const allowedOrigins = [
+    process.env.CORS_ORIGIN,
+    ...(process.env.NODE_ENV === "production" ? [] : localOrigins)
 ].filter(Boolean);
+
+if (process.env.NODE_ENV !== "test") app.use(requestLogger)
 
 app.use(cors({
     origin: function (origin, callback) {
         // allow requests with no origin (like mobile apps or curl requests)
         if (!origin) return callback(null, true);
         if (allowedOrigins.includes(origin)) return callback(null, true);
-        return callback(new Error("Not allowed by CORS"));
+        return callback(new ApiError(403, "Not allowed by CORS"));
     },
     credentials: true
 }))
@@ -26,8 +38,13 @@ app.use(cors({
 
 app.use(express.json({limit: "16kb"})) // to accept json...
 app.use(express.urlencoded({extended: true, limit: "16kb"})) 
-app.use(express.static("public"))
 app.use(cookieParser())
+
+// A request without a body gives an empty object instead of undefined
+app.use((req, res, next) => {
+    req.body ??= {}
+    next()
+})
 
 
 
@@ -44,15 +61,19 @@ import customerRouter from './routes/customer.routes.js'
 import accountRouter from './routes/account.routes.js'
 import journalEntryRouter from './routes/journalEntry.routes.js'
 import inventoryMovementRouter from './routes/inventoryMovement.routes.js'
+import ledgerEntryRouter from './routes/ledgerEntry.routes.js'
+import paymentRouter from './routes/payment.routes.js'
+import loanRouter from './routes/loan.routes.js'
+import reportRouter from './routes/report.routes.js'
 
 
+app.use("/api/v1/healthcheck", healthCheckRouter)
 app.use("/api/v1/auth", authRouter)
 
 app.use(verifyJWT)
 
 
 // Routes Decleration
-app.use("/api/v1/healthcheck", healthCheckRouter)
 app.use("/api/v1/bank", bankRouter)
 app.use("/api/v1/product", productRouter)
 app.use("/api/v1/user", userRouter)
@@ -60,11 +81,15 @@ app.use("/api/v1/cust", customerRouter)
 app.use("/api/v1/account", accountRouter)
 app.use("/api/v1/journal", journalEntryRouter)
 app.use("/api/v1/inv", inventoryMovementRouter)
+app.use("/api/v1/ledger", ledgerEntryRouter)
+app.use("/api/v1/payment", paymentRouter)
+app.use("/api/v1/loan", loanRouter)
+app.use("/api/v1/report", reportRouter)
 
-
-
-
-
+// a wrong URL reaches here because no route matched
+app.use((req, res, next) => {
+    next(new ApiError(404, `Route not found: ${req.method} ${req.path}`))
+})
 
 // error handler must be LAST, after every route, it shows errors in JSON format instaed on tradional HTML format.
 app.use(errorHandler);

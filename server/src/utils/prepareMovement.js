@@ -3,7 +3,7 @@ import { Customer } from "../models/customer.model.js";
 import { Product } from "../models/product.model.js";
 import { ApiError } from "./ApiError.js";
 
-const roundMoney = (amount) =>
+export const roundMoney = (amount) =>
     Math.round((amount + Number.EPSILON) * 100) / 100;
 
 const validUnits = [
