@@ -21,6 +21,10 @@ const toApiError = (err) => {
     return new ApiError(409, "This record was changed by someone else! Reload and try again.");
   }
 
+  if (err?.code === 11000 && err.keyValue?.requestId) {
+    return new ApiError(409, "This was already saved!");
+  }
+
   if (err?.code === 11000) {
     return new ApiError(409, `${Object.keys(err.keyValue || {}).join(", ")} already exists!`);
   }

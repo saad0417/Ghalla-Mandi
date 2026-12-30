@@ -7,20 +7,8 @@ import {asyncHandler} from '../utils/asyncHandler.js';
 import {ApiError} from '../utils/ApiError.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import {findBalanceMismatches} from '../utils/findBalanceMismatches.js';
+import {getPageAndLimit} from '../utils/validate.js';
 
-
-const getPageAndLimit = (query) => {
-
-    const page = Number(query.page ?? 1)
-    const limit = Number(query.limit ?? 10)
-
-    if(!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100)
-    {
-        throw new ApiError(400, "Invalid page or limit!")
-    }
-
-    return {page, limit}
-}
 
 const getPagination = (page, limit, total) => ({
     currentPage: page,

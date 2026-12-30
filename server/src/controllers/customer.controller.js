@@ -5,214 +5,176 @@ import {asyncHandler} from '../utils/asyncHandler.js';
 import {ApiError} from '../utils/ApiError.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import generateCode from '../utils/generateCode.js'
-import {uploadOnCloudinary, deleteFromCloudinary, deleteImageByUrl} from '../utils/cloudinary.js'
+import {uploadAll, deleteAll, deleteImageByUrl} from '../utils/cloudinary.js'
+import {getPageAndLimit, isText} from '../utils/validate.js'
+
+// Form-data sends arrays and objects as JSON text
+const parseField = (value, field) => {
+    try
+    {
+        return JSON.parse(value || "null")
+    }
+    catch
+    {
+        throw new ApiError(400, `${field} is not valid JSON!`)
+    }
+}
+
+const isNumberText = (value) => isText(value) && Number.isFinite(Number(value))
+const isDateText = (value) => isText(value) && !isNaN(Date.parse(value))
+const arePhoneNumbers = (value) => Array.isArray(value) && value.length > 0 && value.every(isText)
 
 // Lists do not need the private images
 const withoutImages = "-cnicFrontImage -cnicBackImage -securityChecks"
 
 const createCustomer = asyncHandler(async (req, res) => {
 
-    const session = await mongoose.startSession();
-    const uploadedImages = [];
+    const {name, fatherName, cnicNumber, address, customerType, isEmployee, openingBalanceDate} = req.body
 
-    try 
+    const securityChecks = parseField(req.body.securityChecks, "securityChecks")
+    const guarantor = parseField(req.body.guarantor, "guarantor")
+    const phoneNumbers = parseField(req.body.phoneNumbers, "phoneNumbers")
+
+    if(![name, cnicNumber, address, customerType].every(isText))
     {
-        // Convert JSON strings from form-data into JS values
-        const securityChecks = JSON.parse(req.body.securityChecks || "[]");
-        const guarantor = JSON.parse(req.body.guarantor || "null");
-        const phoneNumbers = JSON.parse(req.body.phoneNumbers || "[]");
-        const openingBalance = Number(req.body.openingBalance);
-        const creditLimit = Number(req.body.creditLimit);
+        throw new ApiError(400, "Required fields are missing!")
+    }
 
+    if(!arePhoneNumbers(phoneNumbers))
+    {
+        throw new ApiError(400, "Phone numbers must be an array(or is empty)!")
+    }
 
-        const {name, fatherName, cnicNumber, address, customerType, isEmployee, openingBalanceDate} = req.body
+    if(!guarantor || typeof guarantor !== "object" || !isText(guarantor.customer) || !isValidObjectId(guarantor.customer))
+    {
+        throw new ApiError(400, "Guarantor customer ID is invalid!")
+    }
 
-        if([name, cnicNumber, address, customerType].some(field => typeof field !== "string" || field.trim() === ""))
+    if(!isNumberText(req.body.openingBalance) || !isNumberText(req.body.creditLimit))
+    {
+        throw new ApiError(400, "Opening balance and credit limit must be valid numbers!")
+    }
+
+    const openingBalance = Number(req.body.openingBalance)
+    const creditLimit = Number(req.body.creditLimit)
+
+    if(Math.round(openingBalance * 100) / 100 !== openingBalance || creditLimit < 0)
+    {
+        throw new ApiError(400, "Opening balance can have two decimal places and credit limit cannot be negative!")
+    }
+
+    if(!isDateText(openingBalanceDate))
+    {
+        throw new ApiError(400, "Valid opening balance date is required!")
+    }
+
+    if(!Array.isArray(securityChecks) || securityChecks.length === 0)
+    {
+        throw new ApiError(400, "Security check must be an array(or is empty)!")
+    }
+
+    for(const check of securityChecks)
+    {
+        if(!check || !isText(check.chequeNumber) || !isText(check.accountHolderName) || !isText(check.status))
         {
-            throw new ApiError(400, "Required fields are missing!")
+            throw new ApiError(400, "Cheque number, account holder name and status are required!")
         }
-        
-        if(!Array.isArray(phoneNumbers) || phoneNumbers.length === 0)
+
+        if(!isText(check.bank) || !isValidObjectId(check.bank))
         {
-            throw new ApiError(400, "Phone numbers must be an array(or is empty)!")   
+            throw new ApiError(400, "Bank Id is missing or not a valid Bank Id!")
         }
 
-        if (!guarantor || typeof guarantor !== "object") 
+        if(!Number.isFinite(check.amount) || check.amount <= 0)
         {
-            throw new ApiError(400, "Guarantor must be a valid object!");
-        }
-        if (!guarantor.customer || !isValidObjectId(guarantor.customer)) {
-            throw new ApiError(400, "Guarantor customer ID is invalid!");
+            throw new ApiError(400, "Cheque amount is missing or is not valid!")
         }
 
-        if(req.body.openingBalance === undefined || req.body.openingBalance.trim() === "" || req.body.creditLimit === undefined || req.body.creditLimit.trim() === "" || !Number.isFinite(openingBalance) || !Number.isFinite(creditLimit)) {
-            throw new ApiError(400, "Opening balance and credit limit must be valid numbers!");
-        }
-
-        if(Math.round(openingBalance * 100) / 100 !== openingBalance || creditLimit < 0)
+        if(!isDateText(check.chequeDate))
         {
-            throw new ApiError(400, "Opening balance can have two decimal places and credit limit cannot be negative!");
+            throw new ApiError(400, "Cheque date is missing or is invalid!")
         }
-           
+    }
 
-        if(typeof openingBalanceDate !== "string" || !openingBalanceDate.trim() || isNaN(Date.parse(openingBalanceDate)))
-        {
-            throw new ApiError(400, "Valid opening balance date is required!")
-        }
+    const cnicFront = req.files?.cnicFrontImage?.[0]?.path
+    const cnicBack = req.files?.cnicBackImage?.[0]?.path
+    const cheque = req.files?.securityChequeImage?.[0]?.path
 
-        if(securityChecks !== undefined)
-        {
-            if(!Array.isArray(securityChecks) || securityChecks.length === 0)
-            {
-                throw new ApiError(400, "Security check must be an array(or is empty)!")
-            }
+    if(!cnicFront) throw new ApiError(400, "Cnic Front Image is required!")
+    if(!cnicBack) throw new ApiError(400, "Cnic Back Image is required!")
 
-            for(const check of securityChecks)
-            {
-                if(!check.chequeNumber?.trim() || typeof check.chequeNumber !== "string")
-                {
-                    throw new ApiError(400, "Cheque numnber is missing or not a string!")
-                }
+    const customer = new Customer({
+        customerCode: "pending",
+        name,
+        fatherName,
+        // Only these fields, the image link must come from our own upload
+        securityChecks: securityChecks.map(({chequeNumber, bank, accountHolderName, amount, chequeDate, status, notes}) =>
+            ({chequeNumber, bank, accountHolderName, amount, chequeDate, status, notes})),
+        guarantor: {customer: guarantor.customer, relation: guarantor.relation},
+        cnicNumber,
+        cnicFrontImage: "pending",
+        cnicBackImage: "pending",
+        phoneNumbers,
+        address,
+        customerType,
+        isEmployee,
+        openingBalance,
+        openingBalanceDate,
+        currentBalance: openingBalance,
+        creditLimit,
+        createdBy: req.user._id,
+        updatedBy: req.user._id
+    })
 
-                if(!check.bank || !isValidObjectId(check.bank))
-                {
-                    throw new ApiError(400, "Bank Id is missing or not a valid Bank Id!")
-                }
+    // Everything is checked before the slow image upload
+    await customer.validate()
 
-                if(!check.accountHolderName?.trim() || typeof check.accountHolderName !== "string")
-                {
-                    throw new ApiError(400, "Account Holder Name is missing or not a string!")
-                }
+    const bankIds = [...new Set(securityChecks.map(({bank}) => bank.toLowerCase()))]
 
-                if(!check.amount || typeof check.amount !== "number" || check.amount <= 0)
-                {
-                    throw new ApiError(400, "Cheque amount is missing or is not valid!")
-                }
+    const [sameCnic, guarantorExists, anyCustomer, banks] = await Promise.all([
+        Customer.exists({cnicNumber: customer.cnicNumber}),
+        Customer.exists({_id: guarantor.customer}),
+        Customer.exists({}),
+        Bank.countDocuments({_id: {$in: bankIds}})
+    ])
 
-                if(check.chequeDate ===  undefined || typeof check.chequeDate !== "string" || isNaN(Date.parse(check.chequeDate)))
-                {
-                    throw new ApiError(400, "Cheque date is missing or is invalid!")
-                }
+    if(sameCnic) throw new ApiError(409, "A customer with this CNIC already exists!")
+    // The very first customer has nobody who can be the guarantor
+    if(!guarantorExists && anyCustomer) throw new ApiError(404, "Guarantor customer not found!")
+    if(banks !== bankIds.length) throw new ApiError(404, "No Bank Found!")
 
-                if(!check.status?.trim() || typeof check.status !== "string" )
-                {
-                    throw new ApiError(400, "Cheque Status is missing or not a string!")
-                }
-            }
-        }
-        
-        const currentBalance = openingBalance
-    
-        session.startTransaction();
+    const images = await uploadAll([
+        {path: cnicFront, folder: "Cnic Images"},
+        {path: cnicBack, folder: "Cnic Images"},
+        ...(cheque ? [{path: cheque, folder: "security cheque images"}] : [])
+    ])
 
-        if (securityChecks?.length > 0) 
-        {
-            let securityChequeImage = null;
+    customer.cnicFrontImage = images[0].secure_url
+    customer.cnicBackImage = images[1].secure_url
+    if(cheque) customer.securityChecks[0].securityChequeImage = images[2].secure_url
 
-            if (req.files?.securityChequeImage?.[0]) 
-            {
-                securityChequeImage = await uploadOnCloudinary(
-                    req.files.securityChequeImage[0].path,
-                    "security cheque images"
-                );
-            }
-
-            if(securityChequeImage) 
-            {
-                uploadedImages.push(securityChequeImage)
-                securityChecks[0].securityChequeImage = securityChequeImage.secure_url;
-            }
-        }
-
-        const cnicFrontLocalPath = req.files?.cnicFrontImage?.[0]?.path;
-        const cnicBackLocalPath = req.files?.cnicBackImage?.[0]?.path;
-
-        if(!cnicFrontLocalPath)
-        {
-            throw new ApiError(400, "Cnic Front Image is required!")
-        }
-        if(!cnicBackLocalPath)
-        {
-            throw new ApiError(400, "Cnic Back Image is required!")
-        }
-
-        const cnicFrontImage = await uploadOnCloudinary(cnicFrontLocalPath, "Cnic Images")
-        const cnicBackImage = await uploadOnCloudinary(cnicBackLocalPath, "Cnic Images")
-        
-        if(!cnicFrontImage)
-        {
-            throw new ApiError(409, "Cnic Front Image is required-2!")
-        }
-            
-        if(!cnicBackImage)
-        {
-            throw new ApiError(409, "Cnic Back Image is required-2!")
-        }
-
-        uploadedImages.push(cnicFrontImage)
-        uploadedImages.push(cnicBackImage)
-                
-        // Generating customer code
-        const customerCode = await generateCode("customer", "CUST", session)
-
-        // Creating Customer...
-        const customer = await Customer({
-            customerCode,
-            name,
-            fatherName,
-            securityChecks,
-            guarantor,
-            cnicNumber,
-            cnicFrontImage: cnicFrontImage.secure_url,
-            cnicBackImage: cnicBackImage.secure_url,
-            phoneNumbers,
-            address,
-            customerType,
-            isEmployee,
-            openingBalance,
-            openingBalanceDate,
-            currentBalance,
-            creditLimit,
-            createdBy: req.user._id,
-            updatedBy: req.user._id
+    try
+    {
+        await mongoose.connection.transaction(async (session) => {
+            customer.customerCode = await generateCode("customer", "CUST", session)
+            await customer.save({session})
         })
+    }
+    catch (error)
+    {
+        await deleteAll(images)
+        throw error
+    }
 
-        await customer.save({session})
-
-        if(!customer)
-        {
-            throw new ApiError(500, "Internal Server error while creating customer!")
-        }
-
-        await session.commitTransaction();
-
-        return res
-        .status(201)
-        .json(
-            new ApiResponse(
-                201,
-                customer,
-                "Customer created sucessfully!"
-            )
+    return res
+    .status(201)
+    .json(
+        new ApiResponse(
+            201,
+            customer,
+            "Customer created sucessfully!"
         )
-    } 
-    catch (error) 
-    {
-        if (session.inTransaction()) 
-        {
-            await session.abortTransaction();
-        }
-
-        for (const image of uploadedImages) 
-        {
-            await deleteFromCloudinary(image.public_id, image.resource_type);
-        }
-        throw error;
-    }
-    finally 
-    {
-        await session.endSession();
-    }
+    )
 })
 
 const getCustomerById = asyncHandler(async (req, res) => {
@@ -249,31 +211,25 @@ const getCustomerById = asyncHandler(async (req, res) => {
 
 const getAllCustomers = asyncHandler(async (req, res) => {
 
-    const {customerType} = req.query || "BOTH"
-    const {isActive} = req.query
-    const page = Number(req.query.page) || 1
-    const limit = Number(req.query.limit) || 10
-
-    const skip = (page - 1) * limit
+    const {customerType, isActive} = req.query
+    const {page, limit, skip} = getPageAndLimit(req.query)
 
     const filter = {}
 
     if(customerType) filter.customerType = customerType
     if(isActive) filter.isActive = isActive
 
-    const totalCustomers = await Customer.countDocuments(filter)
+    const [totalCustomers, allCustomers] = await Promise.all([
+        Customer.countDocuments(filter),
+        Customer.find(filter)
+            .sort({createdAt: -1, _id: -1})
+            .skip(skip)
+            .limit(limit)
+            .select(withoutImages)
+            .lean()
+    ])
+
     const totalPages = Math.ceil(totalCustomers / limit)
-
-    const allCustomers = await Customer.find(filter)
-                                       .skip(skip)
-                                       .limit(limit)
-                                       .sort({createdAt: -1})
-                                       .select(withoutImages)
-
-    if(!allCustomers)
-    {
-        throw new ApiError(404, "No Customers Found!")
-    }
 
     return res
     .status(200)
@@ -324,7 +280,7 @@ const updateCustomer = asyncHandler(async (req, res) => {
     if(cnicNumber !== undefined) updateCustomer.cnicNumber = cnicNumber;
     if (phoneNumbers !== undefined) 
     {
-        if (!Array.isArray(phoneNumbers) || phoneNumbers.length === 0) 
+        if (!arePhoneNumbers(phoneNumbers)) 
         {
             throw new ApiError(400, "Invalid phone numbers!");
         }
@@ -357,7 +313,7 @@ const updateCustomer = asyncHandler(async (req, res) => {
             throw new ApiError(400, "Customer cannot be their own guarantor!");
         }
 
-        const existingGuarantor = await Customer.findById(guarantor.customer);
+        const existingGuarantor = await Customer.exists({_id: guarantor.customer});
 
         if (!existingGuarantor)
         {
@@ -365,8 +321,8 @@ const updateCustomer = asyncHandler(async (req, res) => {
         }
 
         updateCustomer.guarantor = {
-            ...existingCheck.guarantor.toObject(),
-            ...guarantor
+            customer: guarantor.customer,
+            relation: guarantor.relation ?? existingCheck.guarantor?.relation
         };
     }
 
@@ -398,7 +354,7 @@ const updateCustomer = asyncHandler(async (req, res) => {
 
             if(check.chequeNumber !== undefined)
             {
-                if(typeof check.chequeNumber !== "string" || !check.chequeNumber?.trim())
+                if(!isText(check.chequeNumber))
                 {
                     throw new ApiError(400, "Invalid Cheque Number!")
                 }
@@ -408,11 +364,11 @@ const updateCustomer = asyncHandler(async (req, res) => {
 
             if(check.bank !== undefined)
             {
-                if(!check.bank?.trim() || !isValidObjectId(check.bank))
+                if(!isText(check.bank) || !isValidObjectId(check.bank))
                 {
                     throw new ApiError(400, "Invalid bank id")
                 }
-                const existingBank = await Bank.findById(check.bank)
+                const existingBank = await Bank.exists({_id: check.bank})
                 
                 if(!existingBank)
                 {
@@ -520,45 +476,36 @@ const updateCnicImages = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Customer not found!")
     }
 
-    const newCnicFrontImage = await uploadOnCloudinary(cnicFrontLocalPath, "Cnic Images")
+    const images = await uploadAll([
+        {path: cnicFrontLocalPath, folder: "Cnic Images"},
+        {path: cnicBackLocalPath, folder: "Cnic Images"}
+    ])
 
-    if(!newCnicFrontImage?.secure_url)
+    const {cnicFrontImage: oldFrontImage, cnicBackImage: oldBackImage} = customer
+
+    customer.cnicFrontImage = images[0].secure_url
+    customer.cnicBackImage = images[1].secure_url
+    customer.updatedBy = req.user._id
+
+    try
     {
-        throw new ApiError(400, "Error while uploading cnic front image on cloudinary!")
+        await customer.save()
     }
-
-    const newCnicBackImage = await uploadOnCloudinary(cnicBackLocalPath, "Cnic Images")
-
-    if(!newCnicBackImage?.secure_url)
+    catch (error)
     {
-        await deleteFromCloudinary(newCnicFrontImage.public_id)
-        throw new ApiError(400, "Error while uploading cnic back image on cloudinary!")
+        await deleteAll(images)
+        throw error
     }
-
-    const updatedCustomer = await Customer.findByIdAndUpdate(
-        customerId,
-        {
-            $set:{
-                cnicFrontImage: newCnicFrontImage.secure_url,
-                cnicBackImage: newCnicBackImage.secure_url,
-                updatedBy: req.user._id
-            }
-        },
-        {
-            new: true
-        }
-    )
 
     // Delete old images after the new ones are saved
-    await deleteImageByUrl(customer.cnicFrontImage)
-    await deleteImageByUrl(customer.cnicBackImage)
+    await Promise.all([deleteImageByUrl(oldFrontImage), deleteImageByUrl(oldBackImage)])
 
     return res
     .status(200)
     .json(
         new ApiResponse(
             200,
-            updatedCustomer,
+            customer,
             "Cnic images updated successfully!"
         )
     )
@@ -605,11 +552,7 @@ const updateSecurityCheckImage = asyncHandler(async (req, res) => {
     const oldImageUrl = securityCheck.securityChequeImage;
 
     // Upload new image
-    const newSecurityChequeImage = await uploadOnCloudinary(securityChequeImageLocalPath, "security cheque images");
-
-    if (!newSecurityChequeImage?.secure_url) {
-        throw new ApiError(400,"Error while uploading security cheque image to Cloudinary!");
-    }
+    const [newSecurityChequeImage] = await uploadAll([{path: securityChequeImageLocalPath, folder: "security cheque images"}]);
 
     // Update specific security check
     securityCheck.securityChequeImage = newSecurityChequeImage.secure_url;
@@ -620,7 +563,7 @@ const updateSecurityCheckImage = asyncHandler(async (req, res) => {
         await customer.save();
     } catch (error) {
         // Delete newly uploaded image if database update fails
-        await deleteFromCloudinary(newSecurityChequeImage.public_id);
+        await deleteAll([newSecurityChequeImage]);
         throw error;
     }
 
@@ -667,7 +610,7 @@ const toggleCustomerActivation = asyncHandler(async (req, res) => {
                 updatedBy: req.user._id
             }
         },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if(!toggle)
@@ -693,11 +636,7 @@ const searchCustomer = asyncHandler(async (req, res) => {
     const search = String(req.query.search ?? "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const normalizedSearch = search?.replace(/-/g, "");
 
-    const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 100);
-
-    const skip = (page - 1) * limit;
-
+    const { page, limit, skip } = getPageAndLimit(req.query);
 
     const filter = search
     ? {
@@ -738,18 +677,21 @@ const searchCustomer = asyncHandler(async (req, res) => {
     }
     : {};
 
-    const totalCustomers = await Customer.countDocuments(filter);
-
-    const totalPages = Math.ceil(totalCustomers / limit);
-
-    const customers = await Customer.find(filter)
-        .skip(skip)
-        .limit(limit)
-        .select(withoutImages);
+    const [totalCustomers, customers] = await Promise.all([
+        Customer.countDocuments(filter),
+        Customer.find(filter)
+            .sort({ name: 1, _id: 1 })
+            .skip(skip)
+            .limit(limit)
+            .select(withoutImages)
+            .lean()
+    ]);
 
     if (!customers.length) {
         throw new ApiError(404, "No Customer Found!");
     }
+
+    const totalPages = Math.ceil(totalCustomers / limit);
 
     return res
     .status(200)

@@ -9,6 +9,7 @@ import { Customer } from "../models/customer.model.js";
 import { Product } from "../models/product.model.js";
 import { User } from "../models/user.model.js";
 import generateCode from "../utils/generateCode.js";
+import { createSession } from "../utils/session.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
@@ -78,7 +79,7 @@ const run = async () => {
     const server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
 
-    const token = await admin.generateAccessToken();
+    const { accessToken: token } = await createSession(admin._id);
 
     const call = async (method, path, body) => {
         const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1${path}`, {

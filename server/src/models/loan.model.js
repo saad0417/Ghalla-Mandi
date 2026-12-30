@@ -88,5 +88,6 @@ const loanSchema = new Schema({
 {timestamps: true});
 
 loanSchema.index({ customer: 1, status: 1 })
+loanSchema.index({ loanDate: -1, _id: -1 })
 
 export const Loan = mongoose.model("Loan", loanSchema)

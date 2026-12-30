@@ -99,6 +99,11 @@ const paymentAllocationSchema = new Schema({
 {_id: true});
 
 const paymentSchema = new Schema({
+    // Idempotency-Key of the request that made this payment
+    requestId: {
+        type: String
+    },
+
     voucherNumber: {
         type: String,
         unique: true,
@@ -204,6 +209,13 @@ const paymentSchema = new Schema({
 {timestamps: true});
 
 paymentSchema.index({ customer: 1, date: -1 })
+paymentSchema.index({ date: -1, _id: -1 })
+
+// The same request can never save two payments
+paymentSchema.index(
+    { requestId: 1 },
+    { unique: true, partialFilterExpression: { requestId: { $type: "string" } } }
+)
 
 // Cheque and slip images are private, so a response only gets links that expire
 paymentSchema.set("toJSON", {

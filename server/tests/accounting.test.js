@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { createBank, createCustomer, createProduct, createReceipt, createUser, expectBalance, expectStatus, images, postReceipt, start, stop } from "./helpers.js";
+import { createBank, createCustomer, createProduct, createReceipt, createUser, expectBalance, expectStatus, images, postReceipt, send, start, stop } from "./helpers.js";
 import { Customer } from "../src/models/customer.model.js";
 import { InventoryMovement } from "../src/models/inventoryMovement.model.js";
 import { LedgerEntry } from "../src/models/LedgerEntry.model.js";
@@ -116,6 +116,27 @@ test("a payment settles receipts, and a bounced cheque or cancelling reverses it
     await expectReceipt(first, 600.1, "UNPAID");
     await expectBalance(call, customer, 1000.3);
     await expectStatus(cancelPayment(payment._id), 400);
+});
+
+test("the same request sent twice saves the money only once", async () => {
+    const customer = await createCustomer(admin);
+    const save = async (key, path, body) => (await send(admin.token, "POST", path, body, { "Idempotency-Key": key })).status;
+    const payment = { customer: customer._id, direction: "RECEIVED", purpose: "ADVANCE", totalAmount: 100, breakdowns: [cash(100)] };
+    const loan = { customer: customer._id, principalAmount: 500, breakdowns: [cash(500)] };
+
+    // At the same moment, and again later
+    const together = await Promise.all([1, 2, 3].map(() => save("payment-form-000001", "/payment/create-payment", payment)));
+    assert.deepEqual(together.sort(), [201, 409, 409]);
+    assert.equal(await save("payment-form-000001", "/payment/create-payment", payment), 409);
+    await expectBalance(call, customer, -100);
+
+    assert.equal(await save("loan-form-00000001", "/loan/create-loan", loan), 201);
+    assert.equal(await save("loan-form-00000001", "/loan/create-loan", loan), 409);
+    await expectBalance(call, customer, 400);
+
+    assert.equal(await save("payment-form-000002", "/payment/create-payment", payment), 201);
+    assert.equal(await save("short", "/payment/create-payment", payment), 400);
+    await expectBalance(call, customer, 300);
 });
 
 test("wrong payments are refused", async () => {

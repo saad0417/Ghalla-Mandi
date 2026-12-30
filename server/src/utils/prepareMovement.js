@@ -78,6 +78,11 @@ export const prepareMovement = async (data) => {
         throw new ApiError(400, "At least one movement item is required!");
     }
 
+    // All products together, not one by one
+    const products = await Product.find({
+        _id: { $in: items.map(item => item?.product).filter(id => isValidObjectId(id)) }
+    });
+
     let itemsSubtotal = 0;
     let totalQuantity = 0;
 
@@ -90,7 +95,7 @@ export const prepareMovement = async (data) => {
             throw new ApiError(400, "Invalid or Missing Product ID!");
         }
 
-        const product = await Product.findById(item.product);
+        const product = products.find(({ _id }) => _id.equals(item.product));
 
         if (!product || !product.isActive) {
             throw new ApiError(400, "Product does not exist or is inactive!");

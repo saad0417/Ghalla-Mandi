@@ -6,13 +6,14 @@ import { Bank } from '../models/bank.model.js'
 import { Account } from '../models/account.model.js'
 import { Customer } from '../models/customer.model.js'
 import { Payment } from '../models/payment.model.js'
+import { isText } from '../utils/validate.js'
 
 
 const createBank = asyncHandler(async (req,res) => {
     
     const {bankName, shortName, branchName, branchCode} = req.body
 
-    if(!bankName?.trim() || !branchCode?.trim())
+    if(!isText(bankName) || !isText(branchCode))
     {
         throw new ApiError(400, "bankName or branchCode is missing!")
     }
@@ -52,7 +53,7 @@ const createBank = asyncHandler(async (req,res) => {
 
 const getAllBanks = asyncHandler(async (req, res) => {
 
-    const allBanks = await Bank.find().sort({ createdAt: -1 })
+    const allBanks = await Bank.find().sort({ createdAt: -1 }).lean()
 
     if(allBanks.length === 0)
     {
@@ -188,7 +189,7 @@ const deactivateBank = asyncHandler(async (req, res) => {
 
     if(!deactivateBank)
     {
-        throw new ApiError(500, "Internal server error whhile deactivating bank!")
+        throw new ApiError(404, "Bank not found!")
     }
 
     return res

@@ -33,13 +33,6 @@ const getCustomerLedger = asyncHandler(async(req, res) => {
         throw new ApiError(400, "Invalid date range!")
     }
 
-    const customer = await Customer.findById(customerId);
-
-    if(!customer)
-    {
-        throw new ApiError(404, "Customer not found!")
-    }
-
     // Days start and end on Pakistan time
     const startDate = from && new Date(from + "T00:00:00.000+05:00")
     const endDate = to && new Date(to + "T23:59:59.999+05:00")
@@ -47,31 +40,38 @@ const getCustomerLedger = asyncHandler(async(req, res) => {
     // Calculate in whole paisa to avoid decimal rounding errors
     const toPaisa = (amount) => Math.round(amount * 100)
 
-    let balance = toPaisa(customer.openingBalance)
-
-    // Everything before "from" becomes part of the opening balance
-    if(startDate)
-    {
-        const [previous] = await LedgerEntry.aggregate([
-            {$match: {customer: customer._id, date: {$lt: startDate}}},
-            {$group: {_id: null, debit: {$sum: "$debit"}, credit: {$sum: "$credit"}}}
-        ])
-
-        if(previous) balance += toPaisa(previous.debit) - toPaisa(previous.credit)
-    }
-
-    const filter = {customer: customer._id}
+    // Aggregation does not convert a string to an ObjectId by itself
+    const filter = {customer: new mongoose.Types.ObjectId(customerId)}
 
     // this is creating a date filter for mongoDB
     if(startDate || endDate) filter.date = {}
     if(startDate) filter.date.$gte = startDate
     if(endDate) filter.date.$lte = endDate
 
-    // Reversed entries are included, their reversal entry cancels them out
-    const ledgerEntries = await LedgerEntry.find(filter)
-        .sort({date: 1, _id: 1})
-        .select("date entryType narration debit credit sourceType sourceId isReversed reversalOf")
-        .lean()
+    const [customer, [previous], ledgerEntries] = await Promise.all([
+        Customer.findById(customerId).select("customerCode name openingBalance").lean(),
+
+        startDate ? LedgerEntry.aggregate([
+            {$match: {customer: filter.customer, date: {$lt: startDate}}},
+            {$group: {_id: null, debit: {$sum: "$debit"}, credit: {$sum: "$credit"}}}
+        ]) : [],
+
+        // Reversed entries are included, their reversal entry cancels them out
+        LedgerEntry.find(filter)
+            .sort({date: 1, _id: 1})
+            .select("date entryType narration debit credit sourceType sourceId isReversed reversalOf")
+            .lean()
+    ])
+
+    if(!customer)
+    {
+        throw new ApiError(404, "Customer not found!")
+    }
+
+    let balance = toPaisa(customer.openingBalance)
+
+    // Everything before "from" becomes part of the opening balance
+    if(previous) balance += toPaisa(previous.debit) - toPaisa(previous.credit)
 
     const openingBalance = balance
     let totalDebit = 0

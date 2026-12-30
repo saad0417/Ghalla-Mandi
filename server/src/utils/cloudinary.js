@@ -1,5 +1,5 @@
 import {v2 as cloudinary} from 'cloudinary'
-import fs from 'fs' // file system for file handling.
+import {ApiError} from './ApiError.js'
 
 cloudinary.config({ 
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME, 
@@ -8,14 +8,15 @@ cloudinary.config({
 });
 
 
+// The temporary file is deleted by removeTempFiles when the request ends
 const uploadOnCloudinary = async (localFilePath, folder) => {
     try 
     {
         if(!localFilePath) return null
 
-        // upload file on cloudinay...
         const response = await cloudinary.uploader.upload(localFilePath, {
-            resource_type: "auto", // png, jpg, mp3, mp4 etc...
+            resource_type: "image",
+            allowed_formats: ["jpg", "png", "webp"], // Cloudinary checks the real content, not only the file name
             type: "authenticated", // the image cannot be opened without a signed link
             folder: folder
         })
@@ -23,22 +24,29 @@ const uploadOnCloudinary = async (localFilePath, folder) => {
         // The signature opens the image forever, so it must not be saved in the database
         response.secure_url = response.secure_url.replace(/\/s--[^/]+--\//, "/")
 
-        // File uploaded successfully...
-        // console.log("File successfully uploaded on cloudinary", response.url);
-        // console.log("File successfully uploaded on cloudinary", response);
-        fs.unlinkSync(localFilePath)
         return response    
     } 
     catch (error) 
     {
-        // removes the locally saved temporary file as the file operation failed
-        if (fs.existsSync(localFilePath)) 
-        {
-            fs.unlinkSync(localFilePath)
-        }
+        console.log("Cloudinary upload error:", error?.message || error)
         return null
     }
 }
+
+// Uploads all files together. If one fails, the others are deleted again.
+const uploadAll = async (files) => {
+
+    const images = await Promise.all(files.map(({path, folder}) => uploadOnCloudinary(path, folder)))
+
+    if(images.every(Boolean)) return images
+
+    await deleteAll(images)
+
+    throw new ApiError(502, "The images could not be uploaded! Check that they are real JPG, PNG or WEBP images and try again.")
+}
+
+const deleteAll = (images) =>
+    Promise.all(images.filter(Boolean).map((image) => deleteFromCloudinary(image.public_id)))
 
 // Reads the details of an image from the url saved in the database
 const parseImageUrl = (url) => {
@@ -88,4 +96,4 @@ const deleteFromCloudinary = async (publicId, resourceType = "image", type = "au
     }
 }
 
-export {uploadOnCloudinary, deleteFromCloudinary, deleteImageByUrl, getPrivateLink, parseImageUrl}
+export {uploadAll, deleteAll, deleteImageByUrl, getPrivateLink, parseImageUrl}
