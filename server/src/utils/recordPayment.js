@@ -1,5 +1,6 @@
 import { Payment } from "../models/payment.model.js";
 import { InventoryMovement } from "../models/inventoryMovement.model.js";
+import { LedgerEntry } from "../models/LedgerEntry.model.js";
 import { Loan } from "../models/loan.model.js";
 import { ApiError } from "./ApiError.js";
 import generateCode from "./generateCode.js";
@@ -26,15 +27,16 @@ const settleMovement = async (movement, amount, userId, session) => {
     await movement.save({ session });
 };
 
-const updateLoanAmounts = async (loan, principal, repaid, userId, session) => {
+const updateLoanAmounts = async (loan, principal, interest, repaid, userId, session) => {
 
-    const remaining = principal - repaid;
+    const remaining = principal + interest - repaid;
 
     if (repaid < 0 || remaining < 0) {
         throw new ApiError(409, `Loan ${loan.loanNumber} repayment does not add up!`);
     }
 
     loan.principalAmount = principal / 100;
+    loan.interestAmount = interest / 100;
     loan.repaidAmount = repaid / 100;
     loan.remainingAmount = remaining / 100;
     loan.status = remaining === 0 ? "CLOSED" : repaid === 0 ? "ACTIVE" : "PARTIALLY_REPAID";
@@ -45,7 +47,7 @@ const updateLoanAmounts = async (loan, principal, repaid, userId, session) => {
 
 // A negative amount takes the repayment back
 const repayLoan = (loan, amount, userId, session) =>
-    updateLoanAmounts(loan, toPaisa(loan.principalAmount), toPaisa(loan.repaidAmount) + toPaisa(amount), userId, session);
+    updateLoanAmounts(loan, toPaisa(loan.principalAmount), toPaisa(loan.interestAmount), toPaisa(loan.repaidAmount) + toPaisa(amount), userId, session);
 
 export const applyAllocation = async (allocation, customer, direction, userId, session) => {
 
@@ -109,20 +111,47 @@ export const undoAllocation = async (allocation, amount, userId, session) => {
 };
 
 // The money given for a loan came back, fully or partly (cancelled payment or bounced cheque)
-export const undoDisbursement = async (payment, amount, userId, session) => {
+export const undoDisbursement = async (payment, customer, amount, userId, session) => {
 
     const loan = await Loan.findOne({ disbursementPayment: payment._id }).session(session);
 
     if (!loan) throw new ApiError(404, "Loan not found!");
 
     const principal = toPaisa(loan.principalAmount) - toPaisa(amount);
+    // The interest gets smaller by the same share
+    const interest = Math.round(toPaisa(loan.interestAmount) * principal / toPaisa(loan.principalAmount));
     const repaid = toPaisa(loan.repaidAmount);
 
-    if (repaid > 0 && repaid > principal) {
+    if (repaid > 0 && repaid > principal + interest) {
         throw new ApiError(400, `Cancel the repayments of loan ${loan.loanNumber} first!`);
     }
 
-    if (principal > 0) return updateLoanAmounts(loan, principal, repaid, userId, session);
+    const lostInterest = toPaisa(loan.interestAmount) - interest;
+
+    if (lostInterest > 0) {
+        const original = await LedgerEntry.findOne({ sourceType: "LOAN", sourceId: loan._id, reversalOf: null, debit: { $gt: 0 } }).session(session);
+
+        if (!original) throw new ApiError(409, "Ledger entry of this loan's interest is missing!");
+
+        // A smaller loan keeps its entry, only a loan that is gone reverses it
+        if (principal === 0) {
+            original.isReversed = true;
+            await original.save({ session });
+        }
+
+        await recordLedgerEntry(customer, {
+            date: new Date(),
+            entryType: "LOAN_INTEREST",
+            narration: "Interest taken back, loan " + loan.loanNumber,
+            credit: lostInterest / 100,
+            sourceType: "LOAN",
+            sourceId: loan._id,
+            reversalOf: principal === 0 ? original._id : null,
+            createdBy: userId
+        }, session);
+    }
+
+    if (principal > 0) return updateLoanAmounts(loan, principal, interest, repaid, userId, session);
 
     loan.status = "CANCELLED";
     loan.updatedBy = userId;

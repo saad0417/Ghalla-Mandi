@@ -98,7 +98,7 @@ Run these in the `server` folder.
 
 Every address starts with `/api/v1`. All of them need a sign-in, except login and refresh token.
 
-- **Limits:** 300 requests a minute for each user, and 10 wrong logins in 15 minutes. After that the answer is `429`.
+- **Limits:** for each user 300 requests a minute, of which 120 can save something and 100 can be reports, and 10 wrong logins in 15 minutes. After that the answer is `429`.
 - **No double payments:** send a new random `Idempotency-Key` header for each payment or loan form. If the same form is sent twice, the second answer is `409` and nothing is saved again.
 - **Devices:** a user can be signed in on up to 5 devices. A new password signs out the others.
 
@@ -114,7 +114,7 @@ Every address starts with `/api/v1`. All of them need a sign-in, except login an
 | `/journal` | Journal entries |
 | `/ledger` | One customer's ledger with running balance |
 | `/payment` | Payments: create, view, use an advance, cancel, and clear or bounce cheques |
-| `/loan` | Loans: give, view, and settle from crop |
+| `/loan` | Loans: give with or without fixed interest, view, and settle from crop |
 | `/report` | Balances, outstanding receipts and loans, profit, daily summary and stock |
 
 ## License

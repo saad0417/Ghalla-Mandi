@@ -78,6 +78,18 @@ const aartiCharges = {
     }
 }
 
+// Adds the loans with interest to the receipts, so both are counted in the profit
+const withInterest = (dateFilter) => ({$unionWith: {
+    coll: Loan.collection.name,
+    pipeline: [
+        {$match: {status: {$ne: "CANCELLED"}, interestAmount: {$gt: 0}}},
+        {$project: {date: "$loanDate", interestAmount: 1}},
+        {$match: dateFilter}
+    ]
+}})
+
+const netProfit = money({$subtract: [{$add: ["$commission", "$interest"]}, "$expenses"]})
+
 
 const getCustomerBalances = asyncHandler(async (req, res) => {
 
@@ -88,7 +100,8 @@ const getCustomerBalances = asyncHandler(async (req, res) => {
             .sort({currentBalance: -1, _id: 1})
             .skip((page - 1) * limit)
             .limit(limit)
-            .select("customerCode name phoneNumbers currentBalance isActive"),
+            .select("customerCode name phoneNumbers currentBalance isActive")
+            .lean(),
 
         // Positive balance means the customer owes the Aarti
         Customer.aggregate([
@@ -133,7 +146,8 @@ const getOutstandingReceipts = asyncHandler(async (req, res) => {
             .skip((page - 1) * limit)
             .limit(limit)
             .select("receiptNumber customer movementType date netAmount amountSettled amountRemaining direction paymentStatus")
-            .populate("customer", "name customerCode"),
+            .populate("customer", "name customerCode")
+            .lean(),
 
         InventoryMovement.aggregate([
             {$match: filter},
@@ -176,8 +190,9 @@ const getOutstandingLoans = asyncHandler(async (req, res) => {
             .sort({loanDate: 1, _id: 1})
             .skip((page - 1) * limit)
             .limit(limit)
-            .select("loanNumber customer loanDate dueDate principalAmount repaidAmount remainingAmount status")
-            .populate("customer", "name customerCode"),
+            .select("loanNumber customer loanDate dueDate principalAmount interestAmount repaidAmount remainingAmount status")
+            .populate("customer", "name customerCode")
+            .lean(),
 
         Loan.aggregate([
             {$match: filter},
@@ -240,19 +255,22 @@ const getOverview = asyncHandler(async (req, res) => {
     const [movements, payments] = await Promise.all([
         InventoryMovement.aggregate([
             {$match: {status: "POSTED", ...dateFilter}},
+            withInterest(dateFilter),
             {$group: {
                 _id: start,
                 bought: sumIf({$eq: ["$movementType", "INWARD"]}, "$netAmount"),
                 sold: sumIf({$eq: ["$movementType", "OUTWARD"]}, "$netAmount"),
                 commission: {$sum: "$commissionAmount"},
+                interest: {$sum: "$interestAmount"},
                 expenses: {$sum: aartiCharges}
             }},
             {$project: {
                 bought: money("$bought"),
                 sold: money("$sold"),
                 commission: money("$commission"),
+                interest: money("$interest"),
                 expenses: money("$expenses"),
-                netProfit: money({$subtract: ["$commission", "$expenses"]})
+                netProfit
             }}
         ]),
 
@@ -269,10 +287,10 @@ const getOverview = asyncHandler(async (req, res) => {
 
     const periods = starts.map((start) => {
 
-        const {bought = 0, sold = 0, commission = 0, expenses = 0, netProfit = 0} = movements.find(({_id}) => _id === start) || {}
+        const {bought = 0, sold = 0, commission = 0, interest = 0, expenses = 0, netProfit = 0} = movements.find(({_id}) => _id === start) || {}
         const {moneyIn = 0, moneyOut = 0} = payments.find(({_id}) => _id === start) || {}
 
-        return {start, bought, sold, commission, expenses, netProfit, moneyIn, moneyOut}
+        return {start, bought, sold, commission, interest, expenses, netProfit, moneyIn, moneyOut}
     })
 
     return res.status(200).json(
@@ -288,12 +306,15 @@ const getOverview = asyncHandler(async (req, res) => {
 const getProfitReport = asyncHandler(async (req, res) => {
 
     const {from, to} = req.query
+    const dateFilter = getDateFilter(from, to)
 
     const months = await InventoryMovement.aggregate([
-        {$match: {status: "POSTED", ...getDateFilter(from, to)}},
+        {$match: {status: "POSTED", ...dateFilter}},
+        withInterest(dateFilter),
         {$group: {
             _id: {$dateToString: {date: "$date", format: "%Y-%m", timezone: "+05:00"}},
             commission: {$sum: "$commissionAmount"},
+            interest: {$sum: "$interestAmount"},
             expenses: {$sum: aartiCharges}
         }},
         {$sort: {_id: 1}},
@@ -301,8 +322,9 @@ const getProfitReport = asyncHandler(async (req, res) => {
             _id: 0,
             month: "$_id",
             commission: money("$commission"),
+            interest: money("$interest"),
             expenses: money("$expenses"),
-            netProfit: money({$subtract: ["$commission", "$expenses"]})
+            netProfit
         }}
     ])
 
@@ -314,6 +336,7 @@ const getProfitReport = asyncHandler(async (req, res) => {
             {
                 summary: {
                     totalCommission: total("commission"),
+                    totalInterest: total("interest"),
                     totalExpenses: total("expenses"),
                     netProfit: total("netProfit")
                 },
@@ -394,6 +417,7 @@ const getStockSummary = asyncHandler(async (req, res) => {
             _id: {product: "$items.product", unit: "$items.unitOfMeasurement"},
             receiptName: {$last: "$items.productName"},
             purchased: sumIf({$eq: ["$movementType", "INWARD"]}, "$items.quantity"),
+            cost: sumIf({$eq: ["$movementType", "INWARD"]}, "$items.lineTotal"),
             sold: sumIf({$eq: ["$movementType", "OUTWARD"]}, "$items.quantity")
         }},
         {$lookup: {from: "products", localField: "_id.product", foreignField: "_id", as: "product"}},
@@ -405,6 +429,7 @@ const getStockSummary = asyncHandler(async (req, res) => {
             unit: "$_id.unit",
             productUnit: {$first: "$product.unitOfMeasurement"},
             purchased: 1,
+            cost: 1,
             sold: 1
         }},
         {$sort: {productName: 1, unit: 1}}
@@ -413,25 +438,35 @@ const getStockSummary = asyncHandler(async (req, res) => {
     // Receipts can use any unit, the stock of a product is counted in its own unit
     const stock = new Map()
 
-    for(const {product, productName, unit, productUnit, purchased, sold} of rows)
+    for(const {product, productName, unit, productUnit, purchased, cost, sold} of rows)
     {
         const unitOfMeasurement = canConvert(unit, productUnit) ? productUnit : unit
         const key = `${product}-${unitOfMeasurement}`
-        const total = stock.get(key) || {product, productName, unitOfMeasurement, purchased: 0, sold: 0}
+        const total = stock.get(key) || {product, productName, unitOfMeasurement, purchased: 0, cost: 0, sold: 0}
 
         total.purchased += convertQuantity(purchased, unit, unitOfMeasurement)
+        total.cost += cost
         total.sold += convertQuantity(sold, unit, unitOfMeasurement)
         stock.set(key, total)
     }
 
     const round = (quantity) => Math.round(quantity * 1000) / 1000
 
-    const products = [...stock.values()].map(({purchased, sold, ...product}) => ({
-        ...product,
-        quantityPurchased: round(purchased),
-        quantitySold: round(sold),
-        quantityInStock: round(purchased - sold)
-    }))
+    // What is left is valued at the average price that was paid for it
+    const products = [...stock.values()].map(({purchased, cost, sold, ...product}) => {
+
+        const averageRate = purchased > 0 ? cost / purchased : 0
+        const quantityInStock = round(purchased - sold)
+
+        return {
+            ...product,
+            quantityPurchased: round(purchased),
+            quantitySold: round(sold),
+            quantityInStock,
+            averageRate: Math.round(averageRate * 100) / 100,
+            stockValue: Math.round(quantityInStock * averageRate * 100) / 100
+        }
+    })
 
     return res.status(200).json(
         new ApiResponse(

@@ -30,6 +30,14 @@ const loanSchema = new Schema({
         validate: isValidAmount
     },
 
+    // Fixed when the loan is given. 0 is a loan without interest.
+    interestAmount: {
+        type: Number,
+        default: 0,
+        min: 0,
+        validate: isValidAmount
+    },
+
     repaidAmount: {
         type: Number,
         default: 0,

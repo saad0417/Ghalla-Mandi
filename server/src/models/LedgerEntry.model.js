@@ -27,6 +27,7 @@ const ledgerEntrySchema = new mongoose.Schema({
             "COMMISSION",
             "CHARGE",
             "LOAN_DISBURSED",
+            "LOAN_INTEREST",
             "LOAN_REPAYMENT",
             "PAYMENT_RECEIVED",
             "PAYMENT_MADE",

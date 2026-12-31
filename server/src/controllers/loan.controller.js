@@ -7,18 +7,24 @@ import {ApiError} from '../utils/ApiError.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import generateCode from '../utils/generateCode.js';
 import {isAmount, isId, parseDate, prepareBreakdowns, sumPaisa, toPaisa} from '../utils/preparePayment.js';
+import {recordLedgerEntry} from '../utils/recordLedgerEntry.js';
 import {checkCreditLimit, recordPayment} from '../utils/recordPayment.js';
 
 
 const createLoan = asyncHandler(async (req, res) => {
 
-    const {customer: customerId, loanDate, principalAmount, breakdowns, expectedSettlementProduct, dueDate, notes} = req.body || {}
+    const {customer: customerId, loanDate, principalAmount, interestAmount = 0, breakdowns, expectedSettlementProduct, dueDate, notes} = req.body || {}
 
     if(!isId(customerId)) throw new ApiError(400, "Invalid or missing customer ID!")
 
     if(!isAmount(principalAmount))
     {
         throw new ApiError(400, "Principal amount must be greater than zero with at most two decimal places!")
+    }
+
+    if(interestAmount !== 0 && !isAmount(interestAmount))
+    {
+        throw new ApiError(400, "Interest must be 0 or more with at most two decimal places!")
     }
 
     if(notes !== undefined && typeof notes !== "string") throw new ApiError(400, "Invalid notes!")
@@ -47,7 +53,9 @@ const createLoan = asyncHandler(async (req, res) => {
         if(!customer) throw new ApiError(404, "Customer not found!")
         if(!customer.isActive) throw new ApiError(400, "Customer is inactive!")
 
-        checkCreditLimit(customer, principalAmount)
+        const totalAmount = (toPaisa(principalAmount) + toPaisa(interestAmount)) / 100
+
+        checkCreditLimit(customer, totalAmount)
 
         const loanNumber = await generateCode("loan", "LOAN", session)
 
@@ -69,7 +77,8 @@ const createLoan = asyncHandler(async (req, res) => {
             loanDate: date,
             principalAmount,
             repaidAmount: 0,
-            remainingAmount: principalAmount,
+            interestAmount,
+            remainingAmount: totalAmount,
             expectedSettlementProduct,
             dueDate: due,
             disbursementPayment: payment._id,
@@ -77,6 +86,19 @@ const createLoan = asyncHandler(async (req, res) => {
             createdBy: req.user._id,
             updatedBy: req.user._id
         }], {session})
+
+        if(interestAmount > 0)
+        {
+            await recordLedgerEntry(customer, {
+                date,
+                entryType: "LOAN_INTEREST",
+                narration: "Interest on loan " + loanNumber,
+                debit: interestAmount,
+                sourceType: "LOAN",
+                sourceId: loan._id,
+                createdBy: req.user._id
+            }, session)
+        }
 
         return loan
     })

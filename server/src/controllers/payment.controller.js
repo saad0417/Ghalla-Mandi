@@ -40,7 +40,7 @@ const reversePayment = async (payment, customer, reason, userId, session) => {
     // Bounced cheques were already reversed, so reverse only the rest
     const amount = validPaisa(payment) / 100
 
-    if(payment.purpose === "LOAN_DISBURSEMENT") await undoDisbursement(payment, amount, userId, session)
+    if(payment.purpose === "LOAN_DISBURSEMENT") await undoDisbursement(payment, customer, amount, userId, session)
 
     for(const allocation of payment.allocations)
     {
@@ -165,7 +165,9 @@ const getAllPayments = asyncHandler(async (req, res) => {
             .sort({date: -1, _id: -1})
             .skip((page - 1) * limit)
             .limit(limit)
+            .select("-breakdowns.image") // private, only the page of one payment gets a link to it
             .populate("customer", "name customerCode")
+            .lean()
     ])
 
     return res.status(200).json(
@@ -337,7 +339,7 @@ const updateChequeStatus = asyncHandler(async (req, res) => {
 
         if(status === "BOUNCED")
         {
-            if(payment.purpose === "LOAN_DISBURSEMENT") await undoDisbursement(payment, cheque.amount, req.user._id, session)
+            if(payment.purpose === "LOAN_DISBURSEMENT") await undoDisbursement(payment, customer, cheque.amount, req.user._id, session)
 
             // Take the lost money from the unallocated part first, then from the last allocations
             let lost = toPaisa(cheque.amount)
