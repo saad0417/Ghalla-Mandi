@@ -17,7 +17,7 @@ export function Row({ to, onClick, date, title, note, end, state, isMarked, isOf
 
     return (
         <li className="border-t border-line print:break-inside-avoid">
-            <Box to={to} type={onClick && "button"} onClick={onClick} className={`flex w-full justify-between gap-4 py-3.5 text-start ${to || onClick ? "hover:bg-panel hover:shadow-[-12px_0_0_var(--color-panel),12px_0_0_var(--color-panel)]" : ""} ${wide ? `${wideClass} ${columns[wide]}` : ""}`}>
+            <Box to={to} type={onClick && "button"} onClick={onClick} className={`flex w-full justify-between gap-4 py-3.5 text-start ${to || onClick ? "press-row" : ""} ${wide ? `${wideClass} ${columns[wide]}` : ""}`}>
                 {wide && date && <span className="hidden text-small text-second computer:block">{date}</span>}
                 <span className={`min-w-0 ${part}`}>
                     <span className={`block text-name wrap-break-word ${crossed}`}><bdi>{title}</bdi></span>

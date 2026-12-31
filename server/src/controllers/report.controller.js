@@ -451,19 +451,21 @@ const getStockSummary = asyncHandler(async (req, res) => {
         stock.set(key, total)
     }
 
-    // What the owner set by hand, also for a product without receipts
-    for(const {_id, productName, unitOfMeasurement, stockAdjustment} of await Product.find({stockAdjustment: {$nin: [0, null]}}).lean())
+    // What the owner wrote, also for a product without receipts
+    const written = {$nin: [0, null]}
+
+    for(const {_id, productName, unitOfMeasurement, stockAdjustment = 0, stockPrice = 0} of await Product.find({$or: [{stockAdjustment: written}, {stockPrice: written}]}).lean())
     {
         const key = `${_id}-${unitOfMeasurement}`
         const total = stock.get(key) || {product: _id, productName, unitOfMeasurement, purchased: 0, cost: 0, sold: 0}
 
-        stock.set(key, {...total, byHand: stockAdjustment})
+        stock.set(key, {...total, byHand: stockAdjustment, priceByHand: stockPrice})
     }
 
     const round = (quantity) => Math.round(quantity * 1000) / 1000
 
-    // What is left is valued at the average price that was paid for it
-    const products = [...stock.values()].map(({purchased, cost, sold, byHand = 0, ...product}) => {
+    // What is left is valued at the owner's price, or at the average price that was paid for it
+    const products = [...stock.values()].map(({purchased, cost, sold, byHand = 0, priceByHand = 0, ...product}) => {
 
         const averageRate = purchased > 0 ? cost / purchased : 0
         const quantityInStock = round(purchased - sold + byHand)
@@ -475,7 +477,8 @@ const getStockSummary = asyncHandler(async (req, res) => {
             quantityByHand: byHand,
             quantityInStock,
             averageRate: Math.round(averageRate * 100) / 100,
-            stockValue: Math.round(quantityInStock * averageRate * 100) / 100
+            priceByHand,
+            stockValue: Math.round(quantityInStock * (priceByHand || averageRate) * 100) / 100
         }
     })
 

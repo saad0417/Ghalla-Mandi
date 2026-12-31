@@ -9,17 +9,16 @@ import { Actions, Title } from "../components/Page.jsx";
 import { PrintLinks, PrintTop } from "../components/Print.jsx";
 import { Facts, Row, Rows } from "../components/Rows.jsx";
 import { Sheet } from "../components/Sheet.jsx";
-import StockForm from "../components/StockForm.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { useData, useGrains } from "../lib/data.js";
-import { amount, money, name, quantity } from "../lib/format.js";
+import { amount, money, name, quantity, rateMoney } from "../lib/format.js";
 import { can } from "../lib/menu.js";
 import { kilos } from "../lib/units.js";
 
 // Every grain with what is left of it, the most valuable first
 const toRows = (grains, counts) => {
     const isOf = (grain) => ({ product, unitOfMeasurement }) => product === grain._id && unitOfMeasurement === grain.unitOfMeasurement;
-    // A grain whose unit was changed, or that was deleted, still has its old stock
+    // A grain that was deleted still has its old stock
     const others = counts.filter((count) => !grains.some((grain) => isOf(grain)(count)));
 
     return [
@@ -31,9 +30,9 @@ const toRows = (grains, counts) => {
 export default function Stock() {
     const { t } = useLanguage();
     const user = useOutletContext();
-    const seesStock = can(user, "REPORT_VIEW");
+    const seesStock = can(user, "STOCK_VIEW");
     const canChange = can(user, "PRODUCT_MANAGE");
-    const isOwner = user.role === "SUPER_ADMIN"; // only the owner says how much there is
+    const isOwner = user.role === "SUPER_ADMIN"; // only the owner says how much there is and what it is worth
     const grains = useGrains();
     const stock = useData("/report/get-stock-summary", undefined, { enabled: seesStock });
     const [open, setOpen] = useState(null); // one row, or {} for a new grain
@@ -76,7 +75,7 @@ export default function Stock() {
                                         title={row.grain.productName}
                                         note={row.count ? t.grain.moved({ bought: quantity(row.count.quantityPurchased), sold: quantity(row.count.quantitySold) }) : seesStock ? t.grain.notMoved : t.unit[row.unit]}
                                         end={seesStock ? amountOf(row.count?.quantityInStock ?? 0, row.unit) : ""}
-                                        state={!row.grain.isActive ? t.turnedOff : row.count && (row.count.quantityInStock <= 0 ? t.grain.noneLeft : row.count.averageRate > 0 ? amount(row.count.stockValue) : t.grain.noPrice)}
+                                        state={!row.grain.isActive ? t.turnedOff : row.count && (row.count.quantityInStock <= 0 ? t.grain.noneLeft : row.count.priceByHand || row.count.averageRate > 0 ? amount(row.count.stockValue) : t.grain.noPrice)}
                                     />
                                 ))}
                             </Rows>
@@ -94,15 +93,15 @@ export default function Stock() {
                             [t.grain.sold, amountOf(count.quantitySold, unit)],
                             [t.grain.byHand, count.quantityByHand !== 0 && amountOf(count.quantityByHand, unit)],
                             [t.grain.averageRate, count.averageRate > 0 && t.grain.rateFor({ rate: money(count.averageRate), unit })],
-                            [t.grain.worth, count.averageRate > 0 && money(count.stockValue)]
+                            [t.grain.priceByHand, count.priceByHand > 0 && t.grain.rateFor({ rate: rateMoney(count.priceByHand), unit })],
+                            [t.grain.worth, (count.priceByHand || count.averageRate) > 0 && money(count.stockValue)]
                         ]} />
                     </div>
                 )}
-                {openGrain && isOwner && !isOld && <StockForm grain={openGrain} inStock={count?.quantityInStock ?? 0} onSaved={() => setOpen(null)} />}
                 {open && canChange && !isOld && (
                     <>
                         {openGrain && <h3 className="mb-3 text-name font-bold">{t.grain.edit}</h3>}
-                        <GrainForm grain={openGrain} isUsed={Boolean(openGrain) && stock.data?.some(({ product }) => product === openGrain._id)} onSaved={() => setOpen(null)} />
+                        <GrainForm grain={openGrain} count={count} isOwner={isOwner} onSaved={() => setOpen(null)} />
                     </>
                 )}
             </Sheet>

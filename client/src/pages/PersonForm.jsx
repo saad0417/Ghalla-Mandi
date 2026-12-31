@@ -3,7 +3,8 @@ import { useForm, useWatch } from "react-hook-form";
 import { useOutletContext, useParams } from "react-router";
 import { toast } from "sonner";
 import { Ask } from "../components/Ask.jsx";
-import { Button } from "../components/Button.jsx";
+import { Discard } from "../components/Back.jsx";
+import { Button, TextButton } from "../components/Button.jsx";
 import { Choice, Field, Tick } from "../components/Field.jsx";
 import { LeaveAsk } from "../components/LeaveAsk.jsx";
 import { Loaded, LoadingBoxes } from "../components/Loading.jsx";
@@ -17,39 +18,46 @@ import { request } from "../lib/api.js";
 import { useSave, useTeam } from "../lib/data.js";
 import { moveOnEnter, needText, useLeave } from "../lib/forms.js";
 import { name, typePhone } from "../lib/format.js";
-import { can } from "../lib/menu.js";
+import { can, withParts } from "../lib/menu.js";
 
 const groups = {
-    customers: ["CUSTOMER_VIEW", "CUSTOMER_MANAGE"],
+    customers: ["CUSTOMER_VIEW", "LEDGER_VIEW", "CUSTOMER_MANAGE"],
     receipts: ["MOVEMENT_VIEW", "MOVEMENT_MANAGE", "MOVEMENT_CANCEL"],
-    payments: ["PAYMENT_VIEW", "PAYMENT_MANAGE"],
+    payments: ["PAYMENT_VIEW", "PAYMENT_MANAGE", "PAYMENT_CANCEL"],
     loans: ["LOAN_VIEW", "LOAN_MANAGE"],
+    stock: ["STOCK_VIEW", "PRODUCT_MANAGE"],
     reports: ["REPORT_VIEW"],
     books: ["ACCOUNT_VIEW", "JOURNAL_VIEW", "ACCOUNT_MANAGE"],
-    settings: ["PRODUCT_MANAGE", "BANK_MANAGE", "USER_MANAGE"]
+    settings: ["BANK_MANAGE", "USER_MANAGE", "ACTIVITY_VIEW"]
 };
 const everything = Object.values(groups).flat();
 
-// The pages for writing do not work without these
+// Nobody can write or cancel what they cannot see
 const needs = {
+    LEDGER_VIEW: ["CUSTOMER_VIEW"],
     CUSTOMER_MANAGE: ["CUSTOMER_VIEW"],
     MOVEMENT_MANAGE: ["MOVEMENT_VIEW", "CUSTOMER_VIEW"],
     MOVEMENT_CANCEL: ["MOVEMENT_VIEW"],
     PAYMENT_MANAGE: ["PAYMENT_VIEW", "CUSTOMER_VIEW"],
+    PAYMENT_CANCEL: ["PAYMENT_VIEW"],
     LOAN_MANAGE: ["LOAN_VIEW", "CUSTOMER_VIEW"],
+    REPORT_VIEW: ["STOCK_VIEW", "LEDGER_VIEW"],
     JOURNAL_VIEW: ["ACCOUNT_VIEW"],
     ACCOUNT_MANAGE: ["ACCOUNT_VIEW"]
 };
 
-// Ticked at the start for a new person. Everything can still be changed.
-const usual = {
-    MANAGER: everything.filter((permission) => permission !== "USER_MANAGE"),
-    ACCOUNTANT: ["CUSTOMER_VIEW", "MOVEMENT_VIEW", "PAYMENT_VIEW", "PAYMENT_MANAGE", "LOAN_VIEW", "REPORT_VIEW", "ACCOUNT_VIEW", "JOURNAL_VIEW", "ACCOUNT_MANAGE"],
-    DATA_ENTRY: ["CUSTOMER_VIEW", "MOVEMENT_VIEW", "MOVEMENT_MANAGE"]
-};
+// A tick brings what it needs with it, and without that it goes away too
+const add = (list, permission) => (list.includes(permission) ? list : (needs[permission] ?? []).reduce(add, [...list, permission]));
+const remove = (list, permission) => Object.keys(needs)
+    .filter((other) => list.includes(other) && needs[other].includes(permission))
+    .reduce(remove, list.filter((item) => item !== permission));
 
-const add = (list, permission) => [...new Set([...list, permission, ...(needs[permission] ?? [])])];
-const remove = (list, permission) => list.filter((item) => item !== permission && !needs[item]?.includes(permission));
+// Ticked when the work is chosen. Everything can still be changed.
+const usual = {
+    MANAGER: everything.filter((permission) => !["USER_MANAGE", "ACTIVITY_VIEW"].includes(permission)),
+    ACCOUNTANT: ["MOVEMENT_VIEW", "PAYMENT_MANAGE", "LOAN_VIEW", "REPORT_VIEW", "JOURNAL_VIEW", "ACCOUNT_MANAGE"].reduce(add, []),
+    DATA_ENTRY: ["MOVEMENT_MANAGE"].reduce(add, [])
+};
 
 function Form({ person }) {
     const { t } = useLanguage();
@@ -57,7 +65,8 @@ function Form({ person }) {
     const queryClient = useQueryClient();
     const isMe = person?._id === user._id;
     const isOwner = user.role === "SUPER_ADMIN";
-    const canGive = (permission) => can(user, permission) || person?.permissions.includes(permission);
+    const given = withParts(person?.permissions ?? []);
+    const canGive = (permission) => add([], permission).every((part) => can(user, part) || given.includes(part));
     const usualOf = (role) => (usual[role] ?? []).filter(canGive);
 
     const { register, control, handleSubmit, setValue, formState: { errors, isDirty } } = useForm({
@@ -67,7 +76,7 @@ function Form({ person }) {
             phone: person?.phone ?? "",
             password: "",
             role: person?.role ?? "DATA_ENTRY",
-            permissions: person?.permissions ?? usualOf("DATA_ENTRY")
+            permissions: person ? given : usualOf("DATA_ENTRY")
         }
     });
     const [role, permissions] = useWatch({ control, name: ["role", "permissions"] });
@@ -82,9 +91,9 @@ function Form({ person }) {
             ? request(`/user/update-details/${person._id}`, { method: "PATCH", body })
             : request("/user/register", { method: "POST", body: { ...body, password } });
     }, {
-        onSuccess: () => {
+        onSuccess: (data, { email }) => {
             if (isMe) queryClient.invalidateQueries({ queryKey: ["user"] });
-            toast.success(t.saved);
+            toast.success(t.saved, { description: person ? undefined : t.settings.signsInWith(name(email.trim())) });
             goBack();
         }
     });
@@ -92,48 +101,58 @@ function Form({ person }) {
 
     return (
         <form noValidate onKeyDown={moveOnEnter} onSubmit={handleSubmit((values) => saving.mutate({ ...values, name: values.name.trim(), email: values.email.trim() }))} className="max-w-140">
-            <Field label={t.settings.name} autoComplete="off" error={errors.name && t.need.write} {...register("name", needText)} />
-            <Field label={t.signIn.email} hint={t.settings.emailHint} type="email" dir="ltr" autoComplete="off" className="rtl:text-right" error={errors.email && t.need.email} {...register("email", { required: true, pattern: /^\s*\S+@\S+\.\S+\s*$/ })} />
+            <Field isNeeded label={t.settings.name} autoComplete="off" error={errors.name && t.need.write} {...register("name", needText)} />
+            <Field isNeeded label={t.signIn.email} hint={t.settings.emailHint} type="email" dir="ltr" autoComplete="off" className="rtl:text-right" error={errors.email && t.need.email} {...register("email", { required: true, pattern: /^\s*\S+@\S+\.\S+\s*$/ })} />
             <Field label={t.customers.phone} hint={t.optional} type="tel" dir="ltr" autoComplete="off" className="rtl:text-right" {...register("phone", { onChange: ({ target }) => { target.value = typePhone(target.value); } })} />
-            {!person && <PasswordField label={t.signIn.password} hint={t.settings.firstPassword} error={errors.password && t.need.password} {...register("password", { validate: (text) => text.trim().length >= 8 })} />}
+            {!person && <PasswordField isNeeded label={t.signIn.password} hint={t.settings.firstPassword} error={errors.password && t.need.password} {...register("password", { validate: (text) => text.trim().length >= 8 })} />}
 
             {!isMe && (
                 <Choice
+                    isNeeded
                     label={t.settings.work}
                     options={["DATA_ENTRY", "ACCOUNTANT", "MANAGER", isOwner && "SUPER_ADMIN"].filter(Boolean).map((value) => ({ value, text: t.settings.role[value] }))}
-                    {...register("role", { onChange: ({ target }) => { if (!person) setPermissions(usualOf(target.value)); } })}
+                    {...register("role", { onChange: ({ target }) => setPermissions(usualOf(target.value)) })}
                 />
             )}
-            {!isMe && (role === "SUPER_ADMIN" ? <p className="mb-6 text-second">{t.settings.ownerCan}</p> : (
+            {!isMe && <p aria-live="polite" className="-mt-2 mb-6 text-second">{t.settings.roleHint[role]}</p>}
+            {!isMe && role !== "SUPER_ADMIN" && (
                 <div className="mb-6">
                     <h2 className="mt-8 text-name font-semibold">{t.settings.whatCan}</h2>
-                    <p className="mb-2 text-second">{t.settings.whatCanHint}</p>
-                    {Object.entries(groups).map(([group, list]) => (
-                        <fieldset key={group} className="border-t border-line py-3">
-                            <legend className="float-start w-full font-semibold">{group === "settings" ? t.settings.otherThings : t.menu[group]}</legend>
-                            <div className="clear-both">
-                                {list.map((permission) => (
-                                    <Tick
-                                        key={permission}
-                                        checked={permissions.includes(permission)}
-                                        disabled={!canGive(permission)}
-                                        onChange={({ target }) => setPermissions((target.checked ? add : remove)(permissions, permission))}
-                                    >
-                                        <span className={canGive(permission) ? "" : "text-second"}>{t.permission[permission]}</span>
-                                    </Tick>
-                                ))}
-                            </div>
-                        </fieldset>
-                    ))}
-                    {!isOwner && <p className="border-t border-line pt-3 text-second">{t.settings.onlyYours}</p>}
+                    <p className="mt-1 mb-4 text-second">{t.settings.whatCanHint}</p>
+                    {Object.entries(groups).map(([group, list]) => {
+                        const isFull = list.every((permission) => permissions.includes(permission));
+
+                        return (
+                            <fieldset key={group} className="mb-3 rounded-panel border-[1.5px] border-line px-4 pt-2 pb-3 computer:px-5">
+                                <legend className="float-start flex min-h-11 items-center text-name font-bold">{group === "settings" ? t.settings.otherThings : t.menu[group]}</legend>
+                                {list.length > 1 && list.every(canGive) && <TextButton className="float-end" onClick={() => setPermissions(list.reduce(isFull ? remove : add, permissions))}>{isFull ? t.settings.tickNone : t.settings.tickAll}</TextButton>}
+                                <div className="clear-both">
+                                    {list.map((permission) => (
+                                        <Tick
+                                            key={permission}
+                                            className="items-start py-2"
+                                            checked={permissions.includes(permission)}
+                                            disabled={!canGive(permission)}
+                                            onChange={({ target }) => setPermissions((target.checked ? add : remove)(permissions, permission))}
+                                        >
+                                            <span className={`block font-semibold ${canGive(permission) ? "" : "text-second"}`}>{t.permission[permission]}</span>
+                                            <span className="block text-second">{t.permissionHint[permission]}</span>
+                                        </Tick>
+                                    ))}
+                                </div>
+                            </fieldset>
+                        );
+                    })}
+                    {!isOwner && <p className="text-second">{t.settings.onlyYours}</p>}
                 </div>
-            ))}
+            )}
 
             <Problem error={saving.error} />
             <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : person ? t.saveChanges : t.settings.savePerson}</Button></Actions>
+            <Discard to="/settings" className="mt-3 w-full" />
 
             {person && !isMe && (
-                <div className="mt-6 flex flex-wrap gap-x-8">
+                <div className="mt-8 flex flex-wrap gap-3 border-t border-line pt-6">
                     {isOwner && <NewPassword button={t.settings.setPassword} path={`/user/reset-password/${person._id}`} hint={t.settings.setPasswordHint} />}
                     <Ask
                         button={person.isActive ? t.settings.turnOff : t.settings.turnOn}

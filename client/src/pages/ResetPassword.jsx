@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -18,6 +18,15 @@ export default function ResetPassword() {
     const queryClient = useQueryClient();
     const { register, handleSubmit, formState: { errors } } = useForm();
 
+    // Asked once, because the number of requests is limited
+    const whose = useQuery({
+        queryKey: ["/auth/link-email", hash],
+        queryFn: () => request("/auth/link-email", { method: "POST", body: { token: hash.slice(1) } }),
+        enabled: Boolean(hash),
+        retry: false,
+        staleTime: Infinity
+    });
+
     const saving = useMutation({
         mutationFn: ({ newPassword }) => request("/auth/new-password", { method: "POST", body: { token: hash.slice(1), newPassword } }),
         onSuccess: async () => {
@@ -34,7 +43,8 @@ export default function ResetPassword() {
     return (
         <Entrance title={t.signIn.newTitle} lead={t.signIn.newLead}>
             <form noValidate onSubmit={handleSubmit((values) => saving.mutate(values))}>
-                <PasswordField label={t.settings.newPassword} hint={t.settings.passwordHint} error={errors.newPassword && t.need.password} {...register("newPassword", { validate: (text) => text.trim().length >= 8 })} />
+                {!whose.isError && <p className="mb-5 min-h-[1lh] font-semibold wrap-break-word">{whose.data && t.signIn.newFor(whose.data.email)}</p>}
+                <PasswordField isNeeded label={t.settings.newPassword} hint={t.settings.passwordHint} error={errors.newPassword && t.need.password} {...register("newPassword", { validate: (text) => text.trim().length >= 8 })} />
                 <Problem error={saving.error} />
                 <Button type="submit" busy={saving.isPending} className="w-full">{saving.isPending ? t.saving : t.settings.savePassword}</Button>
             </form>

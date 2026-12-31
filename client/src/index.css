@@ -54,6 +54,7 @@
     --color-line: #aebec5;
     --color-edge: #6b7f87;
     --color-problem: #a8201a;
+    --color-problem-dark: #851510;
 
     /* English and numbers in Figtree, Urdu in Noto Nastaliq */
     --font-sans: "Figtree", "English Fallback", "Noto Nastaliq Urdu", sans-serif;
@@ -226,10 +227,34 @@
         animation-play-state: paused;
     }
 
-    /* The parts of a circle graph are drawn once and then move to each new amount */
+    /* A row that opens something. Its colour is a rounded box of its own, apart from the lines and the row of names above it. */
+    .press-row {
+        @apply relative isolate;
+    }
+
+    .press-row::before {
+        content: "";
+        @apply absolute -inset-x-[12px] inset-y-1 -z-1 rounded-box bg-panel opacity-0 transition-opacity duration-150;
+    }
+
+    .press-row:hover::before {
+        opacity: 1;
+    }
+
+    /* The parts of a circle graph are drawn once, one after the other, and then move to each new amount */
     .arc {
-        animation: draw 700ms var(--ease-out);
+        animation: draw-arc 700ms var(--late, 0ms) cubic-bezier(0.65, 0, 0.35, 1) backwards;
         transition: stroke-dasharray 400ms ease-out, stroke-dashoffset 400ms ease-out;
+    }
+
+    /* A bar starts at nothing and grows to its amount */
+    .grow {
+        animation: grow 800ms var(--late, 0ms) var(--ease-out) backwards;
+        transform-origin: left;
+    }
+
+    [dir="rtl"] .grow {
+        transform-origin: right;
     }
 
     .spinner {
@@ -339,8 +364,13 @@
     to { transform: translate3d(0, 108vh, 0) rotate(300deg); }
 }
 
-@keyframes draw {
-    from { stroke-dasharray: 0 100; }
+@keyframes draw-arc {
+    from { stroke-dasharray: 0 100; opacity: 0; }
+    1% { opacity: 1; }
+}
+
+@keyframes grow {
+    from { transform: scaleX(0); }
 }
 
 @keyframes shimmer {
@@ -467,6 +497,25 @@
 
     html {
         font-size: 13px;
+    }
+}
+
+/* The paper of the front page, lying flat, for a receipt inside the app. It is light at night too, and so is everything on it. */
+.paper.is-flat {
+    --color-page: #ffffff;
+    --color-blue-light: #d5e9f0;
+    --color-problem: #a8201a;
+    padding: 2rem 1.25rem;
+    transform: none;
+}
+
+.paper.is-flat::after {
+    background: linear-gradient(#fdfdfc, #f4f4f2);
+}
+
+@media (width >= 64rem) {
+    .paper.is-flat {
+        padding: 2.25rem 2rem;
     }
 }
 

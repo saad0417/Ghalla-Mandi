@@ -10,6 +10,8 @@ const words = { en, ur };
 // 30 Dec 2026, in Pakistan time and with 0 to 9 in both languages
 const dates = Object.fromEntries(Object.entries({ en: "en-GB", ur: "ur-PK-u-nu-latn" }).map(([language, locale]) =>
     [language, new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" })]));
+const clocks = Object.fromEntries(Object.entries({ en: "en-US", ur: "ur-PK-u-nu-latn" }).map(([language, locale]) =>
+    [language, new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Karachi" })]));
 
 export function LanguageProvider({ children }) {
     const [language, setLanguage] = useState(() => (localStorage.getItem("language") === "ur" ? "ur" : "en"));
@@ -25,13 +27,14 @@ export function LanguageProvider({ children }) {
     }, [language, direction, t]);
 
     const date = (value) => dates[language].format(new Date(value)).replace("،", "").replaceAll(" ", "\u00a0");
+    const time = (value) => clocks[language].format(new Date(value));
     const switchLanguage = () => {
         setLanguage(language === "ur" ? "en" : "ur");
         fadeIn(document.getElementById("root"));
     };
 
     return (
-        <LanguageContext value={{ t, direction, date, switchLanguage }}>
+        <LanguageContext value={{ t, direction, date, time, switchLanguage }}>
             <DirectionProvider direction={direction}>{children}</DirectionProvider>
         </LanguageContext>
     );

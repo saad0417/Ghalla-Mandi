@@ -26,6 +26,7 @@ const reasons = [
     [/own guarantor/, (t) => t.problem.ownGuarantor],
     [/images? could not be uploaded|Only JPG|File too large/, (t) => t.problem.picture],
     [/first entry for this account|Opening balance already/, (t) => t.problem.openingLate],
+    [/not the owner's email/, (t) => t.signIn.notOwner],
     [/Email is not set up/, (t) => t.signIn.noMail],
     [/Too many/, (t) => t.problem.tooMany]
 ];

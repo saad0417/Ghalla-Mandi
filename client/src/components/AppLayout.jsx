@@ -1,9 +1,10 @@
-import { lazy, Suspense, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet, ScrollRestoration, useLocation, useMatches, useNavigation } from "react-router";
 import { toast } from "sonner";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { can, canOpen, visibleMenu } from "../lib/menu.js";
 import { fadeIn } from "../lib/motion.js";
+import { rememberPlace } from "../lib/places.js";
 import { useSignOut, useUser } from "../lib/user.js";
 import { TopBar } from "./Frame.jsx";
 import { LoadingRows } from "./Loading.jsx";
@@ -86,6 +87,7 @@ export function AppLayout() {
     const page = useRef(null);
 
     useLayoutEffect(() => fadeIn(page.current), [location.pathname]);
+    useEffect(() => rememberPlace(location.pathname), [location]);
 
     if (isPending) return <Loading />;
     if (isError) return <main className="mx-auto max-w-250 px-4.5 pt-10"><Message title={t.problem.noConnection} action={t.tryAgain} onAction={refetch} /></main>;

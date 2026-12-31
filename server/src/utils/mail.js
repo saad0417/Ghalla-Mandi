@@ -7,6 +7,7 @@ export const mail = {
 
         await createTransport({
             service: "gmail",
+            connectionTimeout: 10 * 1000, // some hosting blocks email, so do not wait for minutes
             auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASSWORD }
         }).sendMail({ from: `Ghalla Mandi <${process.env.MAIL_USER}>`, ...message });
     }

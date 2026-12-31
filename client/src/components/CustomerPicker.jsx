@@ -7,7 +7,7 @@ import { balanceWords } from "../lib/words.js";
 import { FieldFrame } from "./Field.jsx";
 
 // Finds a customer by name, phone, CNIC or number. value and onChange use the whole customer.
-export function CustomerPicker({ label, hint, value, onChange, error, ref, without }) {
+export function CustomerPicker({ label, hint, value, onChange, error, isNeeded, ref, without }) {
     const { t } = useLanguage();
     const id = useId();
     const [text, setText] = useState("");
@@ -18,7 +18,7 @@ export function CustomerPicker({ label, hint, value, onChange, error, ref, witho
     const customers = (data?.customers ?? []).filter(({ _id, isActive }) => isActive && _id !== without);
 
     return (
-        <FieldFrame id={id} label={label} hint={hint} error={error}>
+        <FieldFrame id={id} label={label} hint={hint} error={error} isNeeded={isNeeded}>
             <Combobox.Root
                 items={customers}
                 value={value ?? null}
@@ -37,7 +37,7 @@ export function CustomerPicker({ label, hint, value, onChange, error, ref, witho
                 filter={null}
                 autoHighlight
             >
-                <Combobox.Input ref={ref} id={id} placeholder={t.customers.find} aria-invalid={Boolean(error)} aria-describedby={`${id}-error`} className={`${boxClass(error)} placeholder:text-second`} />
+                <Combobox.Input ref={ref} id={id} placeholder={t.customers.find} aria-required={isNeeded} aria-invalid={Boolean(error)} aria-describedby={`${id}-error`} className={`${boxClass(error)} placeholder:text-second`} />
                 <Combobox.Portal>
                     <Combobox.Positioner sideOffset={6} className="z-30 outline-none">
                         <Combobox.Popup aria-busy={isPending || undefined} className="max-h-[min(var(--available-height),24rem)] w-(--anchor-width) min-w-[min(21rem,var(--available-width))] origin-(--transform-origin) overflow-y-auto overscroll-contain glass rounded-panel p-2 transition-[transform,opacity] duration-150 ease-out data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">

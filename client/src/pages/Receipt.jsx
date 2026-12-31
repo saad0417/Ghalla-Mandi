@@ -8,6 +8,7 @@ import { Actions, Section, Title } from "../components/Page.jsx";
 import { PrintLinks, Ticket } from "../components/Print.jsx";
 import { Problem } from "../components/Problem.jsx";
 import { Facts } from "../components/Rows.jsx";
+import { Slip } from "../components/Slip.jsx";
 import { Sum } from "../components/Sum.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
@@ -35,6 +36,9 @@ function Open({ receipt }) {
     ];
 
     const finishing = useSave(() => request(`/inv/post-movement/${_id}`, { method: "PATCH" }), { onSuccess: () => toast.success(t.saved) });
+    const canPay = status === "POSTED" && amountRemaining > 0 && can(user, "PAYMENT_MANAGE");
+    const outstanding = useData(`/inv/get-outstanding/${_id}`, undefined, { enabled: isBuy && canPay });
+    const hasToPay = isBuy && canPay ? outstanding.data?.total ?? 0 : 0;
     const payTo = `/payments/new?type=${isBuy ? "paid" : "received"}&customer=${customer?._id}&receipt=${_id}`;
 
     return (
@@ -48,7 +52,7 @@ function Open({ receipt }) {
                 parts={parts}
                 total={[[t.ticket.total, money(netAmount)], ...(!isDraft && !isOff && amountSettled > 0 ? [[t.ticket.paidSoFar, money(amountSettled)], [t.ticket.left, money(amountRemaining)]] : [])]}
             />
-            <Title tab={receiptNumber} end={<PrintLinks />}>{t.receipt.title(receiptNumber)}</Title>
+            <Title tab={receiptNumber} back="/receipts" end={<PrintLinks />}>{t.receipt.title(receiptNumber)}</Title>
             <p className="-mt-3 mb-1 text-name wrap-break-word computer:-mt-4">
                 {isBuy ? t.receipt.boughtFrom : t.receipt.soldTo}{" "}
                 <TextLink to={can(user, "CUSTOMER_VIEW") && `/customers/${customer?._id}`}><bdi>{customer?.name}</bdi></TextLink>
@@ -67,13 +71,15 @@ function Open({ receipt }) {
             )}
             {isOff && cancelledReason && cancelledReason !== "No reason provided" && <p className="mb-6 text-second">{t.why}: <bdi>{cancelledReason}</bdi></p>}
 
-            <div className="rounded-panel bg-panel p-4.5 computer:max-w-140 computer:p-7">
-                <Sum
-                    rows={parts}
-                    total={isBuy ? t.receipt.youPay : t.receipt.theyPay}
-                    value={money(netAmount)}
-                />
-                {!isDraft && !isOff && amountSettled > 0 && amountRemaining > 0 && <p className="mt-2 text-second">{t.receipt.paidSoFar({ paid: money(amountSettled), left: money(amountRemaining) })}</p>}
+            <div className="computer:max-w-140">
+                <Slip kind={t.ticket[movementType]} day={date(receipt.date)}>
+                    <Sum
+                        rows={parts}
+                        total={isBuy ? t.receipt.youPay : t.receipt.theyPay}
+                        value={money(netAmount)}
+                    />
+                    {!isDraft && !isOff && amountSettled > 0 && amountRemaining > 0 && <p className="mt-2 text-second">{t.receipt.paidSoFar({ paid: money(amountSettled), left: money(amountRemaining) })}</p>}
+                </Slip>
             </div>
 
             <div className="mt-4">
@@ -91,10 +97,19 @@ function Open({ receipt }) {
                         <Button busy={finishing.isPending} onClick={() => finishing.mutate()}>{finishing.isPending ? t.saving : t.receipt.finish}</Button>
                     </Actions>
                 )}
-                {status === "POSTED" && amountRemaining > 0 && can(user, "PAYMENT_MANAGE") && (
-                    <Actions aboveMenu><ButtonLink to={payTo}>{isBuy ? t.receipt.payNow : t.receipt.receiveNow}</ButtonLink></Actions>
+                {hasToPay > 0 && (
+                    <div className="arrive mb-4 rounded-panel bg-panel px-4.5 py-3.5">
+                        <p className="font-bold">{t.grainPay.hasToPay({ name: name(customer?.name), amount: money(hasToPay) })}</p>
+                        <p className="text-second">{t.grainPay.hint}</p>
+                    </div>
                 )}
-                <div className="mt-2">
+                {canPay && (
+                    <Actions aboveMenu>
+                        <ButtonLink look={hasToPay > 0 ? "second" : "main"} to={payTo}>{isBuy ? t.receipt.payNow : t.receipt.receiveNow}</ButtonLink>
+                        {hasToPay > 0 && <ButtonLink to="pay-with-grain">{t.grainPay.button}</ButtonLink>}
+                    </Actions>
+                )}
+                <div className="mt-5">
                     {isDraft && canWrite && (
                         <Ask
                             button={t.receipt.remove}

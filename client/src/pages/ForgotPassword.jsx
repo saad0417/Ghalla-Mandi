@@ -19,6 +19,7 @@ export default function ForgotPassword() {
         <Entrance title={t.signIn.forgot} lead={t.signIn.forgotLead}>
             <form noValidate onSubmit={handleSubmit((values) => sending.mutate(values))}>
                 <Field
+                    isNeeded
                     label={t.signIn.email}
                     type="email"
                     dir="ltr"

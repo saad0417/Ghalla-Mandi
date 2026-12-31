@@ -20,6 +20,11 @@ const productSchema = new Schema({
         type: Number,
         default: 0
     },
+    // What one unit is worth, written by the owner. Zero means the average price that was paid.
+    stockPrice:{
+        type: Number,
+        default: 0
+    },
     isActive:{
         type: Boolean,
         default: true

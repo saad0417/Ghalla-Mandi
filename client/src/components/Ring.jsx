@@ -19,7 +19,7 @@ export function Ring({ title, answer, note, parts }) {
                     <svg viewBox="0 0 100 100" aria-hidden="true" className="size-full -rotate-90 fill-none [stroke-width:15] print:[print-color-adjust:exact]">
                         <circle cx="50" cy="50" r="42" className="stroke-line/45" />
                         {arcs.map(({ from, size }, index) => size > 0 && (
-                            <circle key={parts[index].text} cx="50" cy="50" r="42" pathLength="100" className={`arc ${drawn[parts[index].colour]}`} style={{ strokeDasharray: `${Math.max(size - gap, 0.8)} 100`, strokeDashoffset: -(from + gap / 2) }} />
+                            <circle key={parts[index].text} cx="50" cy="50" r="42" pathLength="100" className={`arc ${drawn[parts[index].colour]}`} style={{ strokeDasharray: `${Math.max(size - gap, 0.8)} 100`, strokeDashoffset: -(from + gap / 2), "--late": `${150 + index * 550}ms` }} />
                         ))}
                     </svg>
                     <strong className="absolute inset-0 m-auto flex w-24 items-center justify-center text-center leading-tight">{answer}</strong>

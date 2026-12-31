@@ -17,7 +17,7 @@ router.route("/get-outstanding-loans").get(checkPermission("REPORT_VIEW"), getOu
 router.route("/get-profit-report").get(checkPermission("REPORT_VIEW"), getProfitReport)
 router.route("/get-daily-summary").get(checkPermission("REPORT_VIEW"), getDailySummary)
 router.route("/get-overview").get(checkPermission("REPORT_VIEW"), getOverview)
-router.route("/get-stock-summary").get(checkPermission("REPORT_VIEW"), getStockSummary)
+router.route("/get-stock-summary").get(checkPermission("STOCK_VIEW"), getStockSummary)
 router.route("/get-balance-mismatches").get(checkPermission("REPORT_VIEW"), getBalanceMismatches)
 
 export default router

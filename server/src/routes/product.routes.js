@@ -5,7 +5,6 @@ import { createProduct,
          deleteProduct, 
          getAllProducts, 
          getProductById, 
-         setStock,
          updateProduct } from "../controllers/product.controller.js"
 
 
@@ -15,7 +14,6 @@ router.route("/create-product").post(checkPermission("PRODUCT_MANAGE"), createPr
 router.route("/").get(getAllProducts)
 router.route("/getProductById/:productId").get(getProductById)
 router.route("/update-product/:productId").patch(checkPermission("PRODUCT_MANAGE"), updateProduct)
-router.route("/set-stock/:productId").patch(setStock)
 router.route("/deactivate-product/:productId").patch(checkPermission("PRODUCT_MANAGE"), deactivateProduct)
 router.route("/delete-product/:productId").delete(checkPermission("PRODUCT_MANAGE"), deleteProduct)
 

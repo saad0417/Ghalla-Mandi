@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { useOutletContext, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { Discard } from "../components/Back.jsx";
 import { Button, TextButton } from "../components/Button.jsx";
 import { CustomerPicker } from "../components/CustomerPicker.jsx";
 import { AmountField, Choice, Field } from "../components/Field.jsx";
@@ -12,6 +13,7 @@ import { Message } from "../components/Message.jsx";
 import { Actions, Title, TwoParts } from "../components/Page.jsx";
 import { Problem } from "../components/Problem.jsx";
 import { Sentence } from "../components/Sentence.jsx";
+import { Slip } from "../components/Slip.jsx";
 import { Sum } from "../components/Sum.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
@@ -111,12 +113,13 @@ function Preview({ control, grains, onCommission }) {
     );
 }
 
-function Form({ id, saved, grains, isAsked: isTypeAsked }) {
-    const { t } = useLanguage();
+function Form({ id, back, saved, grains, isAsked: isTypeAsked }) {
+    const { t, date } = useLanguage();
+    const user = useOutletContext();
     const { register, control, handleSubmit, setValue, setFocus, getValues, formState: { errors, isDirty, dirtyFields } } = useForm({ defaultValues: saved });
     const items = useFieldArray({ control, name: "items" });
     const charges = useFieldArray({ control, name: "charges" });
-    const [type, customer, chosen, writtenCharges, commissionType] = useWatch({ control, name: ["movementType", "customer", "items", "charges", "commissionType"] });
+    const [type, customer, chosen, writtenCharges, commissionType, day] = useWatch({ control, name: ["movementType", "customer", "items", "charges", "commissionType", "date"] });
     const [isCommissionOpen, setIsCommissionOpen] = useState(false);
     const [isMoreOpen, setIsMoreOpen] = useState(Boolean(saved.vehicleNumber || saved.notes));
     const isBuy = type === "INWARD";
@@ -184,22 +187,30 @@ function Form({ id, saved, grains, isAsked: isTypeAsked }) {
 
     return (
         <form noValidate onKeyDown={moveOnEnter} onSubmit={save(true)}>
-            <TwoParts panel={
-                <>
+            <TwoParts paper={
+                <Slip kind={t.ticket[type]} day={day && date(day)}>
                     <div aria-live="polite" aria-atomic="false"><Preview control={control} grains={grains} onCommission={openCommission} /></div>
-                    <div className="mt-5">
-                        <Problem error={saving.error} isMissing={Object.keys(errors).length > 0} />
-                        <Actions isStacked>
-                            <Button look="second" busy={saving.isPending} onClick={save(false)} className="computer:bg-page">{t.receipt.later}</Button>
-                            <Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.receipt.save}</Button>
-                        </Actions>
-                    </div>
+                </Slip>
+            } end={
+                <>
+                    <Problem error={saving.error} isMissing={Object.keys(errors).length > 0} />
+                    <Actions isStacked>
+                        <Button look="second" busy={saving.isPending} onClick={save(false)}>{t.receipt.later}</Button>
+                        <Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.receipt.save}</Button>
+                    </Actions>
+                    <Discard to={back} className="mt-3 w-full" />
                 </>
             }>
-                {isTypeAsked && <Choice label={t.receipt.buyOrSell} options={[{ value: "INWARD", text: t.receipt.buy }, { value: "OUTWARD", text: t.receipt.sell }]} {...register("movementType")} />}
+                {isTypeAsked && <Choice isNeeded label={t.receipt.buyOrSell} options={[{ value: "INWARD", text: t.receipt.buy }, { value: "OUTWARD", text: t.receipt.sell }]} {...register("movementType")} />}
                 <Controller name="customer" control={control} rules={needChoice} render={({ field }) => (
-                    <CustomerPicker ref={field.ref} label={isBuy ? t.receipt.whoFrom : t.receipt.whoTo} value={field.value} onChange={field.onChange} error={words(errors.customer)} />
+                    <CustomerPicker isNeeded ref={field.ref} label={isBuy ? t.receipt.whoFrom : t.receipt.whoTo} value={field.value} onChange={field.onChange} error={words(errors.customer)} />
                 )} />
+                {isBuy && customer?.currentBalance > 0 && (
+                    <p className="arrive mb-6 rounded-panel bg-panel px-4.5 py-3">
+                        <span className="block font-bold">{t.grainPay.hasToPay({ name: name(customer.name), amount: money(customer.currentBalance) })}</span>
+                        {can(user, "PAYMENT_MANAGE") && <span className="block text-second">{t.grainPay.later}</span>}
+                    </p>
+                )}
                 {items.fields.map(({ id: key }, index) => {
                     const { product, unitOfMeasurement: unit = "MAUND" } = chosen[index] ?? {};
                     const problem = (field) => words(errors.items?.[index]?.[field]);
@@ -207,24 +218,24 @@ function Form({ id, saved, grains, isAsked: isTypeAsked }) {
                     return (
                         <div key={key} className={index ? "border-t border-line pt-5" : ""}>
                             <div className="grid grid-cols-2 gap-x-4">
-                                <GrainField grains={grains} value={product} error={problem("product")} {...register(`items.${index}.product`, { ...needChoice, onChange: ({ target }) => chooseUnit(index, unitOf(target.value)) })} onAdded={(grain) => { setValue(`items.${index}.product`, grain._id, { shouldValidate: true, shouldDirty: true }); chooseUnit(index, grain.unitOfMeasurement); }} />
-                                <Field key={unit === "PIECE" ? "pieces" : "weight"} as="select" label={t.receipt.countedIn} {...register(`items.${index}.unitOfMeasurement`, { onChange: ({ target }) => changeRate(index, unit, target.value) })}>
+                                <GrainField isNeeded grains={grains} value={product} error={problem("product")} {...register(`items.${index}.product`, { ...needChoice, onChange: ({ target }) => chooseUnit(index, unitOf(target.value)) })} onAdded={(grain) => { setValue(`items.${index}.product`, grain._id, { shouldValidate: true, shouldDirty: true }); chooseUnit(index, grain.unitOfMeasurement); }} />
+                                <Field isNeeded key={unit === "PIECE" ? "pieces" : "weight"} as="select" label={t.receipt.countedIn} {...register(`items.${index}.unitOfMeasurement`, { onChange: ({ target }) => changeRate(index, unit, target.value) })}>
                                     {unitsFor(unit).map((choice) => <option key={choice} value={choice}>{t.unitWeight[choice]}</option>)}
                                 </Field>
-                                <AmountField decimals={3} label={t.receipt.howMany(t.unit[unit])} error={problem("quantity")} {...register(`items.${index}.quantity`, needAmount)} />
-                                <AmountField decimals={4} label={t.receipt.rateFor(t.oneUnit[unit])} error={problem("ratePerUnit")} {...register(`items.${index}.ratePerUnit`, needAmount)} />
+                                <AmountField isNeeded decimals={3} label={t.receipt.howMany(t.unit[unit])} error={problem("quantity")} {...register(`items.${index}.quantity`, needAmount)} />
+                                <AmountField isNeeded decimals={4} label={t.receipt.rateFor(t.oneUnit[unit])} error={problem("ratePerUnit")} {...register(`items.${index}.ratePerUnit`, needAmount)} />
                             </div>
-                            {items.fields.length > 1 && <TextButton className="-mt-4 mb-3" onClick={() => items.remove(index)}>{t.receipt.removeGrain}</TextButton>}
+                            {items.fields.length > 1 && <TextButton look="problem" className="-mt-4 mb-3" onClick={() => items.remove(index)}>{t.receipt.removeGrain}</TextButton>}
                         </div>
                     );
                 })}
 
                 {isAsked && (
                     <div className="grid gap-x-4 computer:grid-cols-2">
-                        <Field as="select" label={t.receipt.commissionHow} {...register("commissionType", { deps: "commissionValue" })}>
+                        <Field isNeeded as="select" label={t.receipt.commissionHow} {...register("commissionType", { deps: "commissionValue" })}>
                             {commissionTypes.map((kind) => <option key={kind} value={kind}>{t.commissionType[kind]}</option>)}
                         </Field>
-                        <AmountField label={commissionType === "PERCENTAGE" ? t.receipt.commissionPercent : t.receipt.commissionMoney} error={words(errors.commissionValue)} {...register("commissionValue", { validate: checkCommission })} />
+                        <AmountField isNeeded label={commissionType === "PERCENTAGE" ? t.receipt.commissionPercent : t.receipt.commissionMoney} error={words(errors.commissionValue)} {...register("commissionValue", { validate: checkCommission })} />
                     </div>
                 )}
 
@@ -232,27 +243,27 @@ function Form({ id, saved, grains, isAsked: isTypeAsked }) {
                     <div key={key} className="border-t border-line pt-5">
                         <div className="grid grid-cols-2 gap-x-4">
                             <div className={isBags(writtenCharges[index]) ? "col-span-2" : ""}>
-                                <Field as="select" label={t.receipt.whichCharge} {...register(`charges.${index}.chargeType`)}>
+                                <Field isNeeded as="select" label={t.receipt.whichCharge} {...register(`charges.${index}.chargeType`)}>
                                     {chargeTypes.map((kind) => <option key={kind} value={kind}>{t.charge[kind]}</option>)}
                                 </Field>
                             </div>
                             {isBags(writtenCharges[index]) ? (
                                 <>
-                                    <AmountField key="count" decimals={0} label={t.receipt.howManyBags} error={words(errors.charges?.[index]?.quantity)} {...register(`charges.${index}.quantity`, needAmount)} />
-                                    <AmountField key="price" label={t.receipt.bagRate} error={words(errors.charges?.[index]?.ratePerUnit)} {...register(`charges.${index}.ratePerUnit`, needAmount)} />
+                                    <AmountField isNeeded key="count" decimals={0} label={t.receipt.howManyBags} error={words(errors.charges?.[index]?.quantity)} {...register(`charges.${index}.quantity`, needAmount)} />
+                                    <AmountField isNeeded key="price" label={t.receipt.bagRate} error={words(errors.charges?.[index]?.ratePerUnit)} {...register(`charges.${index}.ratePerUnit`, needAmount)} />
                                 </>
-                            ) : <AmountField key="amount" label={t.howMuch} error={words(errors.charges?.[index]?.amount)} {...register(`charges.${index}.amount`, needAmount)} />}
+                            ) : <AmountField isNeeded key="amount" label={t.howMuch} error={words(errors.charges?.[index]?.amount)} {...register(`charges.${index}.amount`, needAmount)} />}
                         </div>
                         {writtenCharges[index]?.chargeType === "OTHER" && <Field label={t.receipt.chargeName} hint={t.optional} autoComplete="off" {...register(`charges.${index}.label`)} />}
-                        <Choice label={t.receipt.whoPaysCharge} options={[{ value: "CUSTOMER", text: t.receipt.customerPays }, { value: "AARTI", text: t.receipt.wePayCharge }]} {...register(`charges.${index}.borneBy`)} />
-                        <TextButton className="-mt-2 mb-3" onClick={() => charges.remove(index)}>{t.receipt.removeCharge}</TextButton>
+                        <Choice isNeeded label={t.receipt.whoPaysCharge} options={[{ value: "CUSTOMER", text: t.receipt.customerPays }, { value: "AARTI", text: t.receipt.wePayCharge }]} {...register(`charges.${index}.borneBy`)} />
+                        <TextButton look="problem" className="-mt-2 mb-3" onClick={() => charges.remove(index)}>{t.receipt.removeCharge}</TextButton>
                     </div>
                 ))}
 
                 {isMoreOpen && (
                     <div className="arrive">
                         <div className="grid grid-cols-2 gap-x-4">
-                            <Field label={t.day} type="date" max={today()} error={words(errors.date)} {...register("date", needChoice)} />
+                            <Field isNeeded label={t.day} type="date" max={today()} error={words(errors.date)} {...register("date", needChoice)} />
                             <Field label={t.receipt.truck} autoComplete="off" {...register("vehicleNumber")} />
                         </div>
                         <Field as="textarea" rows={2} label={t.notes} {...register("notes")} />
@@ -282,19 +293,20 @@ export default function ReceiptForm() {
 
     // The button that opened the form already said it, so it is not asked again
     const type = { buy: t.receipt.buy, sell: t.receipt.sell }[params.get("type")];
+    const back = id ? `/receipts/${id}` : "/receipts";
     const loading = <LoadingBoxes count={4} />;
     const isWaiting = customer.isLoading || (id && draft.isFetching && !draft.isFetchedAfterMount);
 
     return (
         <>
-            <Title back={id ? `/receipts/${id}` : "/receipts"}>{id ? t.receipt.edit : type ?? t.receipt.new}</Title>
+            <Title back={back}>{id ? t.receipt.edit : type ?? t.receipt.new}</Title>
             <Loaded from={id && !draft.data ? draft : grains} loading={loading}>
                 {() => {
                     if (isWaiting || !grains.data) return loading;
                     if (id && draft.data.status !== "DRAFT") return <Message level="h2" title={t.receipt.notDraft} />;
 
                     const person = customer.data ?? draft.data?.customer ?? null;
-                    return <Form key={id ?? "new"} id={id} isAsked={Boolean(id) || !type} grains={grains.data} saved={id ? fromDraft(draft.data, person) : emptyReceipt(params.get("type"), person)} />;
+                    return <Form key={id ?? "new"} id={id} back={back} isAsked={Boolean(id) || !type} grains={grains.data} saved={id ? fromDraft(draft.data, person) : emptyReceipt(params.get("type"), person)} />;
                 }}
             </Loaded>
         </>

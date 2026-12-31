@@ -8,7 +8,7 @@ import {ApiResponse} from '../utils/ApiResponse.js';
 import generateCode from '../utils/generateCode.js';
 import {isAmount, isId, parseDate, prepareBreakdowns, sumPaisa, toPaisa} from '../utils/preparePayment.js';
 import {recordLedgerEntry} from '../utils/recordLedgerEntry.js';
-import {checkCreditLimit, recordPayment} from '../utils/recordPayment.js';
+import {checkCreditLimit, payWithGrain, recordPayment} from '../utils/recordPayment.js';
 
 
 const createLoan = asyncHandler(async (req, res) => {
@@ -206,9 +206,7 @@ const settleLoanFromCrop = asyncHandler(async (req, res) => {
     const date = paymentDate === undefined ? new Date() : parseDate(paymentDate, "payment date")
     const paidNow = Array.isArray(breakdowns) && breakdowns.length === 0 ? [] : await prepareBreakdowns(breakdowns, date)
 
-    const adjustment = {method: "ADJUSTMENT", amount: loanAmount, date}
     const paidAmount = sumPaisa(paidNow) / 100
-    const cropAmount = sumPaisa([...paidNow, adjustment]) / 100
 
     const result = await mongoose.connection.transaction(async (session) => {
 
@@ -222,34 +220,19 @@ const settleLoanFromCrop = asyncHandler(async (req, res) => {
 
         checkCreditLimit(customer, paidAmount)
 
-        // Settles the receipt
-        const cropPayment = await recordPayment(customer, {
-            customer: customer._id,
-            direction: "PAID",
-            purpose: "RECEIPT_SETTLEMENT",
+        const {grainPayment: cropPayment, receivedPayment: loanPayment} = await payWithGrain(customer, {
+            inventoryMovement,
+            amount: loanAmount,
+            breakdowns: paidNow,
             date,
-            totalAmount: cropAmount,
-            breakdowns: [...paidNow, adjustment],
-            allocations: [{targetType: "INVENTORY_MOVEMENT", inventoryMovement, amount: cropAmount}],
+            requestId: req.requestId,
             notes: "Crop settled against loan " + loan.loanNumber,
-            requestId: req.requestId
+            received: {
+                purpose: "LOAN_REPAYMENT",
+                allocations: [{targetType: "LOAN", loan: loan._id, amount: loanAmount}],
+                notes: `Loan ${loan.loanNumber} repaid from crop`
+            }
         }, req.user._id, session)
-
-        // Repays the loan
-        const loanPayment = await recordPayment(customer, {
-            customer: customer._id,
-            direction: "RECEIVED",
-            purpose: "LOAN_REPAYMENT",
-            date,
-            totalAmount: loanAmount,
-            breakdowns: [adjustment],
-            allocations: [{targetType: "LOAN", loan: loan._id, amount: loanAmount}],
-            linkedPayment: cropPayment._id,
-            notes: `Loan ${loan.loanNumber} repaid from crop`
-        }, req.user._id, session)
-
-        cropPayment.linkedPayment = loanPayment._id
-        await cropPayment.save({session})
 
         return {
             loan: await Loan.findById(loanId).session(session),

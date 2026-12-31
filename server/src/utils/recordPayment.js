@@ -4,7 +4,7 @@ import { LedgerEntry } from "../models/LedgerEntry.model.js";
 import { Loan } from "../models/loan.model.js";
 import { ApiError } from "./ApiError.js";
 import generateCode from "./generateCode.js";
-import { toPaisa } from "./preparePayment.js";
+import { sumPaisa, toPaisa } from "./preparePayment.js";
 import { recordLedgerEntry } from "./recordLedgerEntry.js";
 
 // Everything here must run inside a transaction
@@ -203,4 +203,66 @@ export const recordPayment = async (customer, details, userId, session) => {
     }, session);
 
     return payment;
+};
+
+// What the customer still has to pay, in the order it is paid: loans, then grain he bought from us, the oldest first.
+// Then the rest of his balance, for example an old balance. Money he already gave in advance makes it smaller.
+export const findOutstanding = async (customer, session = null) => {
+
+    const loans = await Loan.find({ customer: customer._id, status: { $in: ["ACTIVE", "PARTIALLY_REPAID"] } }).sort({ loanDate: 1, _id: 1 }).session(session);
+    const receipts = await InventoryMovement.find({ customer: customer._id, status: "POSTED", amountRemaining: { $gt: 0 } }).sort({ date: 1, _id: 1 }).session(session);
+
+    // The balance is already smaller by the grain that we did not pay for yet
+    const unpaidGrain = receipts.filter(({ direction }) => direction === "PAYABLE").reduce((total, { amountRemaining }) => total + toPaisa(amountRemaining), 0);
+    const total = Math.max(0, toPaisa(customer.currentBalance) + unpaidGrain);
+
+    let left = total;
+    const take = (type, amount, details) => {
+        const part = Math.min(left, amount);
+        left -= part;
+        return { type, amount: part / 100, ...details };
+    };
+
+    const owed = [
+        ...loans.map((loan) => take("LOAN", toPaisa(loan.remainingAmount), { _id: loan._id, number: loan.loanNumber })),
+        ...receipts.filter(({ direction }) => direction === "RECEIVABLE").map((receipt) => take("INVENTORY_MOVEMENT", toPaisa(receipt.amountRemaining), { _id: receipt._id, number: receipt.receiptNumber })),
+        take("BALANCE", left)
+    ].filter(({ amount }) => amount > 0);
+
+    return { total: total / 100, owed };
+};
+
+// Grain we bought pays what the customer has to pay us. No money moves for this part, so it is two linked payments:
+// one settles the receipt of the grain, the other is received for the loan, sale or balance. "breakdowns" is money he gets now as well.
+export const payWithGrain = async (customer, { inventoryMovement, amount, breakdowns, date, requestId, notes, received }, userId, session) => {
+
+    const adjustment = { method: "ADJUSTMENT", amount, date };
+    const grainAmount = sumPaisa([...breakdowns, adjustment]) / 100;
+
+    const grainPayment = await recordPayment(customer, {
+        customer: customer._id,
+        direction: "PAID",
+        purpose: "RECEIPT_SETTLEMENT",
+        date,
+        totalAmount: grainAmount,
+        breakdowns: [...breakdowns, adjustment],
+        allocations: [{ targetType: "INVENTORY_MOVEMENT", inventoryMovement, amount: grainAmount }],
+        notes,
+        requestId
+    }, userId, session);
+
+    const receivedPayment = await recordPayment(customer, {
+        customer: customer._id,
+        direction: "RECEIVED",
+        date,
+        totalAmount: amount,
+        breakdowns: [adjustment],
+        linkedPayment: grainPayment._id,
+        ...received
+    }, userId, session);
+
+    grainPayment.linkedPayment = receivedPayment._id;
+    await grainPayment.save({ session });
+
+    return { grainPayment, receivedPayment };
 };

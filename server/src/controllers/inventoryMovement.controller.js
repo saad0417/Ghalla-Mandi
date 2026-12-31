@@ -9,7 +9,9 @@ import {ApiResponse} from '../utils/ApiResponse.js';
 import generateCode from '../utils/generateCode.js';
 import { LedgerEntry } from '../models/LedgerEntry.model.js';
 import { prepareMovement, roundMoney } from '../utils/prepareMovement.js';
+import { isAmount, parseDate, prepareBreakdowns, sumPaisa, toPaisa } from '../utils/preparePayment.js';
 import { recordLedgerEntry } from '../utils/recordLedgerEntry.js';
+import { checkCreditLimit, findOutstanding, payWithGrain } from '../utils/recordPayment.js';
 import { requireStock } from '../utils/requireStock.js';
 
 
@@ -498,6 +500,108 @@ const deleteDraftMovement = asyncHandler(async(req, res) => {
         ))
 })
 
+// The grain on this receipt, and its customer
+const findBoughtGrain = async (movementId, session = null) => {
+
+    if(!isValidObjectId(movementId)) throw new ApiError(400, "Invalid Movement ID!")
+
+    const movement = await InventoryMovement.findById(movementId).session(session)
+
+    if(!movement) throw new ApiError(404, "Inventory Movement Not Found!")
+    if(movement.movementType !== "INWARD") throw new ApiError(400, "Only grain that was bought can pay for something!")
+
+    const customer = await Customer.findById(movement.customer).session(session)
+
+    if(!customer) throw new ApiError(404, "Customer not found!")
+
+    return {movement, customer}
+}
+
+// What the customer has to pay us, which can be taken from this grain
+const getOutstanding = asyncHandler(async (req, res) => {
+
+    const {customer} = await findBoughtGrain(req.params.movementId)
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            await findOutstanding(customer),
+            "Outstanding Amount Fetched Successfully!"
+        )
+    )
+})
+
+// The grain pays what the customer has to pay us, and any breakdowns are money paid to him now for the rest of it
+const settleFromGrain = asyncHandler(async (req, res) => {
+
+    const {movementId} = req.params
+    const {amount, breakdowns = [], date: paymentDate} = req.body || {}
+
+    if(!isAmount(amount))
+    {
+        throw new ApiError(400, "Amount must be greater than zero with at most two decimal places!")
+    }
+
+    const date = paymentDate === undefined ? new Date() : parseDate(paymentDate, "payment date")
+    const paidNow = Array.isArray(breakdowns) && breakdowns.length === 0 ? [] : await prepareBreakdowns(breakdowns, date)
+
+    const payments = await mongoose.connection.transaction(async (session) => {
+
+        const {movement, customer} = await findBoughtGrain(movementId, session)
+        const {total, owed} = await findOutstanding(customer, session)
+
+        if(toPaisa(amount) > toPaisa(total)) throw new ApiError(400, `This customer has only ${total} remaining!`)
+
+        checkCreditLimit(customer, sumPaisa(paidNow) / 100)
+
+        // Loans, sales and the balance are different kinds of payments
+        const groups = {LOAN: [], INVENTORY_MOVEMENT: [], BALANCE: []}
+        let left = toPaisa(amount)
+
+        for(const {type, _id, amount: open} of owed)
+        {
+            const part = Math.min(left, toPaisa(open))
+            left -= part
+            if(part > 0) groups[type].push({targetType: type, [type === "LOAN" ? "loan" : "inventoryMovement"]: _id, amount: part / 100})
+        }
+
+        const saved = []
+
+        for(const [type, parts] of Object.entries(groups))
+        {
+            if(!parts.length) continue
+
+            const part = sumPaisa(parts) / 100
+            const isFirst = saved.length === 0
+
+            saved.push(await payWithGrain(customer, {
+                inventoryMovement: movement._id,
+                amount: part,
+                breakdowns: isFirst ? paidNow : [],
+                date,
+                requestId: isFirst ? req.requestId : undefined,
+                notes: "Taken from this grain for what the customer had to pay",
+                received: {
+                    purpose: {LOAN: "LOAN_REPAYMENT", INVENTORY_MOVEMENT: "RECEIPT_SETTLEMENT", BALANCE: "ON_ACCOUNT"}[type],
+                    allocations: type === "BALANCE" ? [] : parts,
+                    unallocatedAmount: type === "BALANCE" ? part : 0,
+                    notes: "Paid with grain, receipt " + movement.receiptNumber
+                }
+            }, req.user._id, session))
+        }
+
+        return saved
+    })
+
+    return res.status(201).json(
+        new ApiResponse(
+            201,
+            {payments},
+            "Paid With Grain Successfully!"
+        )
+    )
+})
+
 
 export {createMovement,
         getAllMovements,
@@ -505,5 +609,7 @@ export {createMovement,
         updateMovement,
         postMovement,
         cancelMovement,
-        deleteDraftMovement
+        deleteDraftMovement,
+        getOutstanding,
+        settleFromGrain
     }

@@ -41,7 +41,7 @@ const userSchema = new Schema({
     },
     permissions:{
         type: [String],
-        enum: ["CUSTOMER_VIEW", "CUSTOMER_MANAGE", "PRODUCT_MANAGE", "MOVEMENT_VIEW","MOVEMENT_MANAGE", "MOVEMENT_CANCEL", "PAYMENT_VIEW", "PAYMENT_MANAGE", "LOAN_VIEW", "LOAN_MANAGE", "BANK_MANAGE", "ACCOUNT_VIEW", "ACCOUNT_MANAGE", "JOURNAL_VIEW", "REPORT_VIEW", "USER_MANAGE"],
+        enum: ["CUSTOMER_VIEW", "CUSTOMER_MANAGE", "PRODUCT_MANAGE", "MOVEMENT_VIEW","MOVEMENT_MANAGE", "MOVEMENT_CANCEL", "PAYMENT_VIEW", "PAYMENT_MANAGE", "PAYMENT_CANCEL", "LOAN_VIEW", "LOAN_MANAGE", "BANK_MANAGE", "ACCOUNT_VIEW", "ACCOUNT_MANAGE", "JOURNAL_VIEW", "REPORT_VIEW", "STOCK_VIEW", "LEDGER_VIEW", "USER_MANAGE", "ACTIVITY_VIEW"],
         default: []
     },
     isActive:{
@@ -101,9 +101,5 @@ userSchema.pre("save", async function() {
     this.resetTokenHash = undefined
     this.resetTokenExpiresAt = undefined
 })
-
-userSchema.methods.isPasswordCorrect = async function(password){
-    return await bcrypt.compare(password, this.password)
-}
 
 export const User = mongoose.model('User', userSchema);

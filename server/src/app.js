@@ -72,12 +72,14 @@ import ledgerEntryRouter from './routes/ledgerEntry.routes.js'
 import paymentRouter from './routes/payment.routes.js'
 import loanRouter from './routes/loan.routes.js'
 import reportRouter from './routes/report.routes.js'
+import activityRouter from './routes/activity.routes.js'
+import { recordActivity } from './middlewares/activity.middleware.js';
 
 
 app.use("/api/v1/healthcheck", healthCheckRouter)
 app.use("/api/v1/auth", authRouter)
 
-app.use(verifyJWT, userLimiter, writeLimiter)
+app.use(verifyJWT, userLimiter, writeLimiter, recordActivity)
 
 
 // Routes Decleration
@@ -92,6 +94,7 @@ app.use("/api/v1/ledger", ledgerEntryRouter)
 app.use("/api/v1/payment", paymentRouter)
 app.use("/api/v1/loan", loanRouter)
 app.use("/api/v1/report", reportLimiter, reportRouter)
+app.use("/api/v1/activity", activityRouter)
 
 // a wrong URL reaches here because no route matched
 app.use((req, res, next) => {

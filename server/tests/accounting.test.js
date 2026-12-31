@@ -270,6 +270,52 @@ test("a loan is given, repaid and settled from crop", async () => {
     await expectStatus(give(2000000), 400); // over the credit limit
 });
 
+test("grain we buy pays what the customer has to pay us", async () => {
+    const [customer, product] = [await createCustomer(admin, { openingBalance: 3000 }), await createProduct()];
+    const settle = (receipt, body, headers) => call("POST", `/inv/settle-from-grain/${receipt._id}`, body, headers);
+    const outstanding = async (receipt) => expectStatus(call("GET", `/inv/get-outstanding/${receipt._id}`), 200);
+    const words = ({ total, owed }) => [total, ...owed.map(({ type, amount }) => `${type} ${amount}`)];
+
+    const first = await postReceipt(call, "INWARD", customer, product, 10, 100);
+    const sale = await postReceipt(call, "OUTWARD", customer, product, 5, 400);
+    const loan = await expectStatus(call("POST", "/loan/create-loan", { customer: customer._id, principalAmount: 5000, breakdowns: [cash(5000)] }), 201);
+    const grain = await postReceipt(call, "INWARD", customer, product, 100, 90);
+    await expectBalance(call, customer, 0); // 3000 - 1000 + 2000 + 5000 - 9000
+
+    assert.deepEqual(words(await outstanding(grain)), [10000, "LOAN 5000", "INVENTORY_MOVEMENT 2000", "BALANCE 3000"]);
+    await expectStatus(call("GET", `/inv/get-outstanding/${sale._id}`), 400);
+    await expectStatus(settle(sale, { amount: 100 }), 400);
+    for (const amount of [0, -5, 1.001, "100", undefined, 10000.01]) await expectStatus(settle(grain, { amount }), 400);
+    await expectStatus(settle(grain, { amount: 9500 }), 400); // more than this grain is worth
+    await expectBalance(call, customer, 0);
+    assert.equal((await Loan.findById(loan._id)).remainingAmount, 5000);
+
+    // 8,000 for the loan, the sale and a part of the old balance, and 1,000 in cash. The same form sent twice counts once.
+    const key = { "Idempotency-Key": "grain-key-1234567890" };
+    const { payments } = await expectStatus(settle(grain, { amount: 8000, breakdowns: [cash(1000)] }, key), 201);
+    await expectStatus(settle(grain, { amount: 1000 }, key), 409);
+    assert.equal(payments.length, 3);
+    assert.equal((await Loan.findById(loan._id)).status, "CLOSED");
+    await expectReceipt(sale, 0, "SETTLED");
+    await expectReceipt(grain, 0, "SETTLED");
+    await expectBalance(call, customer, 1000); // only the cash moves the balance
+    assert.deepEqual(words(await outstanding(first)), [2000, "BALANCE 2000"]);
+
+    // Cancelling one part takes back only that part
+    await expectStatus(cancelPayment(payments[1].receivedPayment._id), 200);
+    await expectReceipt(sale, 2000, "UNPAID");
+    await expectReceipt(grain, 2000, "PARTIAL");
+    await expectBalance(call, customer, 1000);
+    assert.deepEqual(words(await outstanding(grain)), [4000, "INVENTORY_MOVEMENT 2000", "BALANCE 2000"]);
+
+    // Money he gave in advance is counted, so nobody pays twice
+    await expectStatus(pay(customer, 3500, { purpose: "ADVANCE" }), 201);
+    assert.deepEqual(words(await outstanding(grain)), [500, "INVENTORY_MOVEMENT 500"]);
+
+    const reader = await createUser("ACCOUNTANT", ["MOVEMENT_VIEW", "PAYMENT_VIEW"]);
+    await expectStatus(reader.call("POST", `/inv/settle-from-grain/${grain._id}`, { amount: 100 }), 403);
+});
+
 test("a loan can have interest, and it goes away with the loan", async () => {
     const customer = await createCustomer(admin, { creditLimit: 60000 });
     const date = "2025-06-15T10:00:00Z";
@@ -449,7 +495,7 @@ test("bags are counted, and each has a price", async () => {
 
 test("only the owner sets the stock, and receipts are counted on top of it", async () => {
     const [customer, product] = [await createCustomer(admin), await createProduct()];
-    const setStock = (quantity, by = call) => by("PATCH", `/product/set-stock/${product._id}`, { quantity });
+    const setStock = (quantity, by = call) => by("PATCH", `/product/update-product/${product._id}`, { quantity });
     const inStock = async () => (await expectStatus(call("GET", "/report/get-stock-summary"), 200)).find((row) => row.product === String(product._id));
     const sell = async (quantity) => call("PATCH", `/inv/post-movement/${(await createReceipt(call, "OUTWARD", customer, product, 1, 10, { items: [{ product: product._id, unitOfMeasurement: "KG", quantity, ratePerUnit: 1 }] }))._id}`);
 
@@ -458,12 +504,12 @@ test("only the owner sets the stock, and receipts are counted on top of it", asy
     // Not through the other requests either
     await expectStatus(manager.call("PATCH", `/product/update-product/${product._id}`, { stockAdjustment: 500 }), 200);
     assert.equal(await inStock(), undefined);
-    for (const wrong of [-1, "5", null, undefined]) await expectStatus(setStock(wrong), 400);
+    for (const wrong of [-1, "5", null]) await expectStatus(setStock(wrong), 400);
 
     // 5 maund are 200 kg
     await expectStatus(setStock(5), 200);
     assert.equal((await inStock()).quantityInStock, 5);
-    await expectStatus(manager.call("PATCH", `/product/update-product/${product._id}`, { unitOfMeasurement: "TON" }), 409);
+    await expectStatus(manager.call("PATCH", `/product/update-product/${product._id}`, { unitOfMeasurement: "PIECE" }), 409);
     await expectStatus(manager.call("DELETE", `/product/delete-product/${product._id}`), 409);
     await expectStatus(sell(201), 400);
     await expectStatus(sell(80), 200);
@@ -478,4 +524,72 @@ test("only the owner sets the stock, and receipts are counted on top of it", asy
     // The owner and a sale at the same moment: never below zero
     await Promise.all([setStock(1), sell(160)]);
     assert.ok((await inStock()).quantityInStock >= 0);
+});
+
+test("a grain in another unit keeps its quantity and price", async () => {
+    const [customer, manager] = [await createCustomer(admin), await createUser("MANAGER", ["PRODUCT_MANAGE"])];
+    const add = (body, by = call) => by("POST", "/product/create-product", { productName: `Grain ${Math.random()}`, unitOfMeasurement: "MAUND", ...body });
+
+    // Quantity and price are the owner's, the grain itself is not
+    await expectStatus(add({ quantity: 5 }, manager.call), 403);
+    await expectStatus(add({ price: 5 }, manager.call), 403);
+    await expectStatus(add({}, manager.call), 201);
+    for (const wrong of [{ quantity: -1 }, { price: "5" }, { price: null }]) await expectStatus(add(wrong), 400);
+
+    const product = await expectStatus(add({ quantity: 10, price: 4000 }), 201);
+    const change = (body, by = call) => by("PATCH", `/product/update-product/${product._id}`, body);
+    const stock = async () => {
+        const rows = (await expectStatus(call("GET", "/report/get-stock-summary"), 200)).filter((row) => row.product === product._id);
+        assert.equal(rows.length, 1);
+        return [rows[0].unitOfMeasurement, rows[0].quantityInStock, rows[0].priceByHand, rows[0].stockValue];
+    };
+    assert.deepEqual(await stock(), ["MAUND", 10, 4000, 40000]);
+
+    // Also by someone who may change grains, because there is still as much of it
+    await expectStatus(change({ unitOfMeasurement: "KG" }, manager.call), 200);
+    assert.deepEqual(await stock(), ["KG", 400, 100, 40000]);
+
+    // The new quantity is in the new unit, also with receipts in another one
+    await postReceipt(call, "INWARD", customer, product, 40, 90);
+    await expectStatus(change({ unitOfMeasurement: "TON", quantity: 2, price: 120000 }), 200);
+    assert.deepEqual(await stock(), ["TON", 2, 120000, 240000]);
+    await expectStatus(change({ unitOfMeasurement: "KG" }), 200);
+    assert.deepEqual(await stock(), ["KG", 2000, 120, 240000]);
+
+    // Without a price it is worth the average that was paid
+    await expectStatus(change({ price: 0 }), 200);
+    assert.deepEqual(await stock(), ["KG", 2000, 0, 180000]);
+    await expectStatus(change({ quantity: 0 }), 200);
+    await expectStatus(change({ unitOfMeasurement: "PIECE" }), 409);
+});
+
+test("everything that is saved is in the log, and nothing that was refused", async () => {
+    const owner = await createUser();
+    const customer = await createCustomer(admin);
+    const log = async (by = owner) => (await expectStatus(call("GET", `/activity/get-all-activities?limit=50&user=${by.user._id}`), 200)).activities;
+    // The log is written just after the answer
+    const logged = async (count) => {
+        for (let tries = 0; tries < 50 && (await log()).length < count; tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+        return (await log()).map(({ action, recordName, customerName, amount }) => [action, recordName, customerName, amount]);
+    };
+
+    const product = await expectStatus(owner.call("POST", "/product/create-product", { productName: "Log wheat", unitOfMeasurement: "KG" }), 201);
+    await logged(1);
+    await expectStatus(owner.call("POST", "/product/create-product", { productName: "Log wheat", unitOfMeasurement: "KG" }), 409);
+    await expectStatus(owner.call("PATCH", `/product/update-product/${product._id}`, { isActive: false }), 200);
+    await logged(2);
+    await expectStatus(owner.call("DELETE", `/product/delete-product/${product._id}`), 200);
+    await logged(3);
+    const receipt = await createReceipt(owner.call, "INWARD", customer, await createProduct(), 2, 50);
+
+    assert.deepEqual(await logged(4), [
+        ["create-movement", receipt.receiptNumber, customer.name, 100],
+        ["delete-product", "Log wheat", undefined, undefined],
+        ["deactivate-product", "Log wheat", undefined, undefined],
+        ["create-product", "Log wheat", undefined, undefined]
+    ]);
+
+    const staff = await createUser("MANAGER", ["REPORT_VIEW", "USER_MANAGE"]);
+    await expectStatus(staff.call("GET", "/activity/get-all-activities"), 403);
+    await expectStatus(call("GET", "/activity/get-all-activities?user=wrong"), 400);
 });

@@ -11,7 +11,7 @@ Digital records for a grain market (ghalla mandi) that works on paper today. It 
 - **Customers:** buyer and seller profiles with CNIC and security cheque images, a credit limit, a running balance and search.
 - **Accounts:** chart of accounts, opening balances and journal entries.
 - **Products and banks:** crops in local units such as maund, 40 kg bag and quintal, and a list of banks. A receipt can use any of these units; stock is counted in the crop's own unit.
-- **Users:** sign-in with access and refresh tokens, four staff roles and separate permissions.
+- **Users:** sign-in with access and refresh tokens, four staff roles and separate permissions. A log shows who did what and when.
 
 ## Still to come
 
@@ -64,9 +64,9 @@ npm install
 | `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN` | For example `1d` and `10d` |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloudinary account, used for images |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first admin account |
-| `MAIL_USER`, `MAIL_PASSWORD` | Optional: a Gmail address and an app password of it, for the "Forgot your password?" emails. Without them people are told to ask the owner |
+| `MAIL_USER`, `MAIL_PASSWORD` | Optional: a Gmail address and an app password of it, that sends the "Forgot your password?" link. Only an owner gets a link, at the owner's own address. The owner gives everyone else a new password in Settings |
 | `NODE_ENV` | `production` on the live server, so only `CORS_ORIGIN` is allowed and internal errors are hidden |
-| `TRUST_PROXY` | Live server only: number of proxies in front of the API, usually `1`. The request limits need it, or all users are counted as one |
+| `TRUST_PROXY` | Live server only: number of proxies in front of the API, `2` or `3` behind Vercel and Render. The request limits need it, or all users are counted as one. It is right when `ip=` in the server log is your own internet address |
 | `DB_NAME` | Optional, `ghallaMandi` if not set |
 
 Never commit this file.
@@ -82,6 +82,18 @@ node src/seed/createSuperAdmin.js
 ```bash
 npm run dev
 ```
+
+## Put it online
+
+The backend runs on Render and the frontend on Vercel. The browser only talks to Vercel, which passes `/api` on to Render, so the sign-in cookies work.
+
+1. **MongoDB Atlas:** in Network Access allow `0.0.0.0/0`, because Render's address can change.
+2. **Render:** New, Web Service, this repository. Root directory `server`, build command `npm ci`, start command `npm start`, health check path `/api/v1/healthcheck`. Add the settings of the table above without `PORT`, with `NODE_ENV=production` and `TRUST_PROXY=2`.
+3. Put the address of the Render service in `client/vercel.json`, and push.
+4. **Vercel:** Add New, Project, this repository. Root directory `client`, framework Vite. No settings are needed.
+5. **Render:** set `CORS_ORIGIN` to the Vercel address, without `/` at the end.
+
+On Render's free plan the backend sleeps after 15 minutes without visitors, and the "Forgot your password?" email cannot be sent, because the email ports are closed. A paid plan has neither limit.
 
 ## Other commands
 
@@ -107,15 +119,16 @@ Every address starts with `/api/v1`. All of them need a sign-in, except login an
 | `/auth` | Login, logout, refresh token, change password |
 | `/user` | Add, edit and deactivate staff |
 | `/cust` | Customers, their images and search |
-| `/product` | Crops, their units, and setting the stock by hand (owner only) |
+| `/product` | Crops and their units. The owner also sets the quantity and price of the stock here |
 | `/bank` | Banks |
-| `/inv` | Stock movements: create, edit, post and cancel |
+| `/inv` | Stock movements: create, edit, post and cancel, and pay what a customer has to pay with the grain we bought |
 | `/account` | Accounts and opening balances |
 | `/journal` | Journal entries |
 | `/ledger` | One customer's ledger with running balance |
 | `/payment` | Payments: create, view, use an advance, cancel, and clear or bounce cheques |
 | `/loan` | Loans: give with or without fixed interest, view, and settle from crop |
 | `/report` | Balances, outstanding receipts and loans, profit, daily summary and stock |
+| `/activity` | Who did what, and when |
 
 ## License
 

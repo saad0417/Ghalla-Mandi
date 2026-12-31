@@ -106,7 +106,7 @@ export default function Customer() {
     const customer = useData(`/cust/getCustomerById/${id}`);
 
     const tabs = [
-        can(user, "REPORT_VIEW") && "ledger",
+        can(user, "LEDGER_VIEW") && "ledger",
         can(user, "MOVEMENT_VIEW") && "receipts",
         can(user, "PAYMENT_VIEW") && "payments",
         can(user, "LOAN_VIEW") && "loans",
@@ -128,7 +128,7 @@ export default function Customer() {
             {(data) => (
                 <>
                     <PrintTop />
-                    <Title tab={data.name}><bdi>{data.name}</bdi></Title>
+                    <Title tab={data.name} back="/customers"><bdi>{data.name}</bdi></Title>
                     <p className="-mt-2 mb-5 w-fit rounded-box bg-panel px-4 py-2 text-name font-bold computer:-mt-4">
                         {data.isActive ? balanceWords(t, data.currentBalance) : t.customers.isOff(balanceWords(t, data.currentBalance))}
                     </p>

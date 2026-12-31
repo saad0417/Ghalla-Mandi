@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canOpen, visibleMenu } from "./menu.js";
+import { can, canOpen, visibleMenu } from "./menu.js";
 
 const paths = (user) => visibleMenu(user).map(({ path }) => path);
 
@@ -23,4 +23,11 @@ test("a page inside a section follows the section", () => {
     assert.equal(canOpen(munshi, "/receipts/123"), true);
     assert.equal(canOpen(munshi, "/payments/123"), false);
     assert.equal(canOpen(munshi, "/more"), true);
+});
+
+test("whoever sees all reports also sees the stock and the ledgers", () => {
+    const reader = { role: "ACCOUNTANT", permissions: ["REPORT_VIEW"] };
+    assert.ok(can(reader, "STOCK_VIEW") && can(reader, "LEDGER_VIEW"));
+    assert.ok(paths({ role: "DATA_ENTRY", permissions: ["STOCK_VIEW"] }).includes("/stock"));
+    assert.equal(can({ role: "DATA_ENTRY", permissions: ["STOCK_VIEW"] }, "REPORT_VIEW"), false);
 });

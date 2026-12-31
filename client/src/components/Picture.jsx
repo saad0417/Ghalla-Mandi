@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { shrinkPicture } from "../lib/picture.js";
+import { Star } from "./Field.jsx";
 
 // A private picture. The shape shimmers until it has arrived.
 export function Picture({ src, alt }) {
@@ -17,7 +18,7 @@ export function Picture({ src, alt }) {
 }
 
 // value is the chosen picture, onChange gets it already made smaller
-export function PictureField({ label, value, onChange, error, ref }) {
+export function PictureField({ label, value, onChange, error, isNeeded, ref }) {
     const { t } = useLanguage();
     const id = useId();
     const [preview, setPreview] = useState();
@@ -53,9 +54,9 @@ export function PictureField({ label, value, onChange, error, ref }) {
 
     return (
         <div className="min-w-0">
-            <p className="mb-1.5 font-semibold">{label}</p>
+            <p className="mb-1.5 font-semibold">{label}{isNeeded && <Star />}</p>
             <label className={`relative flex aspect-[8/5] cursor-pointer items-center justify-center overflow-hidden rounded-box border-[1.5px] bg-page text-center font-semibold text-blue has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue ${problem ? "border-problem" : "border-edge"}`}>
-                <input ref={ref} type="file" accept="image/*" onChange={choose} aria-label={label} aria-invalid={Boolean(problem)} aria-describedby={id} className="sr-only" />
+                <input ref={ref} type="file" accept="image/*" onChange={choose} aria-label={label} aria-required={isNeeded} aria-invalid={Boolean(problem)} aria-describedby={id} className="sr-only" />
                 {isBusy ? <span className="skeleton size-full" /> : value ? (
                     <>
                         <img src={preview} alt="" className="size-full object-contain" />

@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { api, createBank, createCustomer, createProduct, createReceipt, createUser, expectStatus, images, mails, send, start, stop } from "./helpers.js";
 import { Customer } from "../src/models/customer.model.js";
 import { User } from "../src/models/user.model.js";
+import { mail } from "../src/utils/mail.js";
 
 let admin;
 const guest = api();
@@ -36,38 +37,48 @@ test("a deactivated user cannot log in or use an old token", async () => {
     await expectStatus(login(staff.email), 200);
 });
 
-test("a forgotten password is replaced with the link from the email, once", async () => {
-    const staff = await createUser("MANAGER");
-    const other = await createUser("MANAGER");
+test("only an owner gets a link for a forgotten password, and it works once", async () => {
+    const owner = await createUser();
+    const other = await createUser();
+    const staff = await createUser("MANAGER", ["USER_MANAGE"]);
     const ask = (email) => guest("POST", "/auth/forgot-password", { email });
     const set = (token, newPassword = "password456") => guest("POST", "/auth/new-password", { token, newPassword });
     const lastToken = () => mails.at(-1).text.match(/new-password#(\w+)/)[1];
 
-    // Nobody learns from the answer if an email has an account
-    const known = await ask(` ${staff.email.toUpperCase()} `);
-    const unknown = await ask("nobody@test.pk");
-    assert.deepEqual(known, unknown);
-    assert.equal(mails.length, 1);
-    assert.equal(mails[0].to, staff.email);
+    // Only the owner gets an email, at the owner's own address. The answer does not show who else works here.
+    await expectStatus(ask(` ${owner.email.toUpperCase()} `), 200);
+    const refused = await ask("nobody@test.pk");
+    assert.equal(refused.status, 400);
+    assert.match(refused.message, /not the owner's email/);
+    assert.deepEqual(await ask(staff.email), refused);
+    assert.deepEqual(mails.map(({ to }) => to), [owner.email]);
+    assert.ok(!(await User.findOne({ email: staff.email }).select("+resetTokenHash")).resetTokenHash);
 
     const token = lastToken();
+    const whose = (token) => guest("POST", "/auth/link-email", { token });
+    assert.deepEqual(await expectStatus(whose(token), 200), { email: "us•••@test.pk" });
+    for (const wrong of ["wrong", { $ne: null }, undefined]) await expectStatus(whose(wrong), 400);
     await expectStatus(set("wrong"), 400);
     await expectStatus(set({ $ne: null }), 400);
     await expectStatus(set(undefined), 400);
     await expectStatus(set(token, "short"), 400);
-    await expectStatus(login(staff.email), 200);
+    await expectStatus(login(owner.email), 200);
 
     await expectStatus(set(token), 200);
     await expectStatus(set(token, "password789"), 400);
-    await expectStatus(login(staff.email), 401);
-    await expectStatus(login(staff.email, "password456"), 200);
-    await expectStatus(staff.call("GET", "/auth/get-current-user"), 401);
+    await expectStatus(whose(token), 400);
+    await expectStatus(login(owner.email), 401);
+    await expectStatus(login(owner.email, "password456"), 200);
+    await expectStatus(owner.call("GET", "/auth/get-current-user"), 401);
 
-    // Too old, or the password was changed in another way
+    // Too old, no longer an owner, or the password was changed in another way
     await expectStatus(ask(other.email), 200);
     await User.updateOne({ email: other.email }, { resetTokenExpiresAt: new Date(Date.now() - 1000) });
     await expectStatus(set(lastToken()), 400);
     await expectStatus(ask(other.email), 200);
+    await User.updateOne({ email: other.email }, { role: "MANAGER" });
+    await expectStatus(set(lastToken()), 400);
+    await User.updateOne({ email: other.email }, { role: "SUPER_ADMIN" });
     await expectStatus(admin.call("PATCH", `/user/reset-password/${other.user._id}`, { newPassword: "password000" }), 200);
     await expectStatus(set(lastToken()), 400);
 
@@ -75,9 +86,20 @@ test("a forgotten password is replaced with the link from the email, once", asyn
     const { users } = await expectStatus(admin.call("GET", "/user/get-all-users"), 200);
     assert.ok(users.every((user) => !("resetTokenHash" in user)));
 
+    // When the email cannot be sent, it is said
+    const { send } = mail;
+    mail.send = async () => { throw new Error("no mail"); };
+    await expectStatus(ask(admin.user.email), 502);
+    mail.send = send;
+
     // Nobody can fill an inbox
     await expectStatus(ask(other.email), 200);
     await expectStatus(ask(other.email), 429);
+
+    // The owner gives the others a new password in the app
+    await expectStatus(staff.call("PATCH", `/user/reset-password/${other.user._id}`, { newPassword: "password111" }), 403);
+    await expectStatus(admin.call("PATCH", `/user/reset-password/${staff.user._id}`, { newPassword: "password111" }), 200);
+    await expectStatus(login(staff.email, "password111"), 200);
 });
 
 test("staff cannot give themselves or others more access", async () => {
@@ -100,6 +122,43 @@ test("staff cannot give themselves or others more access", async () => {
     await expectStatus(update(staff.user, { permissions: ["LOAN_VIEW", "CUSTOMER_VIEW"] }), 200);
     await expectStatus(register({ permissions: ["CUSTOMER_VIEW"] }), 201);
     await expectStatus(update(staff.user, { role: "WRONG" }), 400);
+});
+
+test("a new person can sign in, also with a space around the password or capitals in the email", async () => {
+    const email = `New.Person${Date.now()}@Test.pk`;
+    await expectStatus(admin.call("POST", "/user/register", { name: "New", email, password: "first word ", role: "DATA_ENTRY", permissions: [] }), 201);
+
+    for (const [name, password] of [[email, "first word "], [email.toLowerCase(), "first word"], [email.toUpperCase(), " first word"]]) await expectStatus(login(name, password), 200);
+    await expectStatus(login(email, "firstword"), 401);
+
+    // Saved before spaces were left out
+    const old = await User.create({ name: "Old", email: `old${Date.now()}@test.pk`, password: "with space ", role: "DATA_ENTRY" });
+    await expectStatus(login(old.email, "with space "), 200);
+});
+
+test("each permission opens its own part", async () => {
+    const customer = await createCustomer(admin);
+    const [stock, ledger] = ["/report/get-stock-summary", `/ledger/get-customer-ledger/${customer._id}`];
+    const statuses = async (permissions, paths) => {
+        const { call } = await createUser("DATA_ENTRY", permissions);
+        return Promise.all(paths.map(async (path) => (await call("GET", path)).status));
+    };
+
+    assert.deepEqual(await statuses(["STOCK_VIEW"], [stock, ledger, "/report/get-overview"]), [200, 403, 403]);
+    assert.deepEqual(await statuses(["LEDGER_VIEW"], [stock, ledger, "/report/get-overview"]), [403, 200, 403]);
+    // Reports show all of it
+    assert.deepEqual(await statuses(["REPORT_VIEW"], [stock, ledger, "/report/get-overview"]), [200, 200, 200]);
+
+    // Writing payments is not cancelling them
+    const cancel = `/payment/cancel-payment/${customer._id}`;
+    await expectStatus((await createUser("DATA_ENTRY", ["PAYMENT_MANAGE"])).call("PATCH", cancel, {}), 403);
+    assert.notEqual((await (await createUser("DATA_ENTRY", ["PAYMENT_CANCEL"])).call("PATCH", cancel, {})).status, 403);
+
+    // Who sees reports can give the parts of it
+    const manager = await createUser("MANAGER", ["USER_MANAGE", "REPORT_VIEW"]);
+    const give = (permissions) => manager.call("POST", "/user/register", { name: "x", email: `give${Math.random()}@test.pk`, password: "password123", role: "DATA_ENTRY", permissions });
+    await expectStatus(give(["STOCK_VIEW", "LEDGER_VIEW"]), 201);
+    await expectStatus(give(["ACTIVITY_VIEW"]), 403);
 });
 
 test("nobody can lock himself out", async () => {

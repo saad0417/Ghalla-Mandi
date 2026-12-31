@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { useParams } from "react-router";
 import { toast } from "sonner";
+import { Discard } from "../components/Back.jsx";
 import { BankField } from "../components/BankField.jsx";
 import { Button, TextButton } from "../components/Button.jsx";
 import { CustomerPicker } from "../components/CustomerPicker.jsx";
@@ -139,7 +140,7 @@ function Form({ id, saved, isFirst }) {
 
     const picture = (name, label, isNeeded) => (
         <Controller name={name} control={control} rules={isNeeded && { validate: (file) => Boolean(file) || "picture" }} render={({ field }) => (
-            <PictureField ref={field.ref} label={label} value={field.value} onChange={field.onChange} error={words(errors[name])} />
+            <PictureField isNeeded={isNeeded} ref={field.ref} label={label} value={field.value} onChange={field.onChange} error={words(errors[name])} />
         )} />
     );
 
@@ -155,10 +156,11 @@ function Form({ id, saved, isFirst }) {
             )}
 
             <div hidden={hides(0)}>
-                <Field label={t.customers.name} autoComplete="off" error={words(errors.name)} {...box("name", needText)} />
+                <Field isNeeded label={t.customers.name} autoComplete="off" error={words(errors.name)} {...box("name", needText)} />
                 <Field label={t.customers.father} hint={t.optional} autoComplete="off" {...box("fatherName")} />
                 {phones.fields.map(({ id: key }, index) => (
                     <Field
+                        isNeeded
                         key={key}
                         label={index ? t.customers.anotherPhone : t.customers.phone}
                         type="tel"
@@ -166,14 +168,15 @@ function Form({ id, saved, isFirst }) {
                         autoComplete="off"
                         className={index ? "rtl:pr-4 rtl:pl-24 rtl:text-right" : "rtl:text-right"}
                         error={words(errors.phones?.[index]?.number)}
-                        end={index > 0 && <button type="button" onClick={() => phones.remove(index)} className="absolute inset-y-0 right-1 min-w-16 rtl:right-auto rtl:left-1 px-3 text-small font-semibold text-blue">{t.remove}</button>}
+                        end={index > 0 && <button type="button" onClick={() => phones.remove(index)} className="absolute inset-y-0 right-1 min-w-16 rtl:right-auto rtl:left-1 px-3 text-small font-semibold text-problem">{t.remove}</button>}
                         {...box(`phones.${index}.number`, { validate: (text) => text.replace(/\D/g, "").length >= 7 || "phone" }, typePhone)}
                     />
                 ))}
                 <TextButton className="-mt-4 mb-4" onClick={() => phones.append({ number: "" })}>{t.customers.addPhone}</TextButton>
-                <Field label={t.customers.cnic} inputMode="numeric" dir="ltr" autoComplete="off" placeholder="35202-1234567-1" className="placeholder:text-second rtl:text-right" error={words(errors.cnicNumber)} {...box("cnicNumber", { validate: (text) => /^\d{5}-\d{7}-\d$/.test(text) || "cnic" }, typeCnic)} />
-                <Field label={t.customers.address} autoComplete="off" error={words(errors.address)} {...box("address", needText)} />
+                <Field isNeeded label={t.customers.cnic} inputMode="numeric" dir="ltr" autoComplete="off" placeholder="35202-1234567-1" className="placeholder:text-second rtl:text-right" error={words(errors.cnicNumber)} {...box("cnicNumber", { validate: (text) => /^\d{5}-\d{7}-\d$/.test(text) || "cnic" }, typeCnic)} />
+                <Field isNeeded label={t.customers.address} autoComplete="off" error={words(errors.address)} {...box("address", needText)} />
                 <Choice
+                    isNeeded
                     label={t.customers.type}
                     columns="grid-cols-3"
                     options={["SELLER", "BUYER", "BOTH"].map((value) => ({ value, text: t.customerType[value] }))}
@@ -187,6 +190,7 @@ function Form({ id, saved, isFirst }) {
                     {!id && (
                         <>
                             <Choice
+                                isNeeded
                                 label={t.customers.openingAsk}
                                 columns="computer:grid-cols-3"
                                 options={["NOBODY", "THEY", "WE"].map((value) => ({ value, text: t.opening[value] }))}
@@ -194,21 +198,21 @@ function Form({ id, saved, isFirst }) {
                             />
                             {owes !== "NOBODY" && (
                                 <div className="grid gap-x-4 computer:grid-cols-2">
-                                    <AmountField label={t.howMuch} error={words(errors.openingBalance)} {...register("openingBalance", needAmount)} />
-                                    <Field label={t.customers.openingDate} type="date" max={today()} error={words(errors.openingBalanceDate)} {...register("openingBalanceDate", needChoice)} />
+                                    <AmountField isNeeded label={t.howMuch} error={words(errors.openingBalance)} {...register("openingBalance", needAmount)} />
+                                    <Field isNeeded label={t.customers.openingDate} type="date" max={today()} error={words(errors.openingBalanceDate)} {...register("openingBalanceDate", needChoice)} />
                                 </div>
                             )}
                         </>
                     )}
-                    <AmountField label={t.customers.limitAsk} hint={t.customers.limitHint} error={words(errors.creditLimit)} {...register("creditLimit", { validate: (text) => parseAmount(text) >= 0 || "amountOrZero" })} />
+                    <AmountField isNeeded label={t.customers.limitAsk} hint={t.customers.limitHint} error={words(errors.creditLimit)} {...register("creditLimit", { validate: (text) => parseAmount(text) >= 0 || "amountOrZero" })} />
                 </Section>
 
                 {!isFirst && (
                     <Section title={t.customers.guarantor}>
                         <Controller name="guarantor" control={control} rules={guarantorRules} render={({ field }) => (
-                            <CustomerPicker ref={field.ref} label={t.customers.guarantorAsk} hint={t.customers.guarantorHint} value={field.value} onChange={field.onChange} error={words(errors.guarantor)} without={id} />
+                            <CustomerPicker isNeeded={Boolean(guarantorRules)} ref={field.ref} label={t.customers.guarantorAsk} hint={t.customers.guarantorHint} value={field.value} onChange={field.onChange} error={words(errors.guarantor)} without={id} />
                         )} />
-                        <Field as="select" label={t.customers.relation} error={words(errors.relation)} {...register("relation", guarantorRules)}>
+                        <Field isNeeded={Boolean(guarantorRules)} as="select" label={t.customers.relation} error={words(errors.relation)} {...register("relation", guarantorRules)}>
                             <option value="">{t.choose}</option>
                             {relations.map((relation) => <option key={relation} value={relation}>{t.relation[relation]}</option>)}
                         </Field>
@@ -225,18 +229,18 @@ function Form({ id, saved, isFirst }) {
                         return (
                             <div key={key} className={index ? "border-t border-line pt-5" : ""}>
                                 <div className="grid gap-x-4 computer:grid-cols-2">
-                                    <Field label={t.cheque.number} dir="ltr" autoComplete="off" className="rtl:text-right" error={problem("chequeNumber")} {...register(name("chequeNumber"), needText)} />
-                                    <AmountField label={t.cheque.amount} error={problem("amount")} {...register(name("amount"), needAmount)} />
-                                    <Field label={t.cheque.date} type="date" error={problem("chequeDate")} {...register(name("chequeDate"), needChoice)} />
-                                    <Field label={t.cheque.holder} autoComplete="off" error={problem("accountHolderName")} {...register(name("accountHolderName"), needText)} />
+                                    <Field isNeeded label={t.cheque.number} dir="ltr" autoComplete="off" className="rtl:text-right" error={problem("chequeNumber")} {...register(name("chequeNumber"), needText)} />
+                                    <AmountField isNeeded label={t.cheque.amount} error={problem("amount")} {...register(name("amount"), needAmount)} />
+                                    <Field isNeeded label={t.cheque.date} type="date" error={problem("chequeDate")} {...register(name("chequeDate"), needChoice)} />
+                                    <Field isNeeded label={t.cheque.holder} autoComplete="off" error={problem("accountHolderName")} {...register(name("accountHolderName"), needText)} />
                                 </div>
-                                <BankField value={written[index]?.bank} error={problem("bank")} {...register(name("bank"), needChoice)} onAdded={(bank) => setValue(name("bank"), bank, { shouldValidate: true })} />
+                                <BankField isNeeded value={written[index]?.bank} error={problem("bank")} {...register(name("bank"), needChoice)} onAdded={(bank) => setValue(name("bank"), bank, { shouldValidate: true })} />
                                 {id && (
-                                    <Field as="select" label={t.cheque.now} {...register(name("status"))}>
+                                    <Field isNeeded as="select" label={t.cheque.now} {...register(name("status"))}>
                                         {statuses.map((status) => <option key={status} value={status}>{t.securityStatus[status]}</option>)}
                                     </Field>
                                 )}
-                                {!id && index > 0 && <TextButton className="-mt-2 mb-3" onClick={() => cheques.remove(index)}>{t.remove}</TextButton>}
+                                {!id && index > 0 && <TextButton look="problem" className="-mt-2 mb-3" onClick={() => cheques.remove(index)}>{t.remove}</TextButton>}
                             </div>
                         );
                     })}
@@ -265,6 +269,7 @@ function Form({ id, saved, isFirst }) {
                 {!id && step > 0 && <Button look="second" onClick={() => openStep(step - 1)}>{t.previous}</Button>}
                 <Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : id ? t.saveChanges : isLast ? t.customers.save : t.next}</Button>
             </Actions>
+            <Discard to={id ? `/customers/${id}?show=details` : "/customers"} className="mt-3 w-full" />
             <LeaveAsk blocker={blocker} />
         </form>
     );

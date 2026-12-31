@@ -43,10 +43,10 @@ export function Banks() {
             <Sheet isOpen={Boolean(open)} onClose={() => setOpen(null)} title={bank ? t.bank.edit : t.bank.add}>
                 {open && <BankForm bank={bank} onSaved={saved} />}
                 {bank && (
-                    <div className="mt-4 flex justify-between gap-4">
+                    <div className="mt-4 flex flex-wrap gap-3">
                         <Ask
                             button={bank.isActive ? t.turnOff : t.turnOn}
-                            look="main"
+                            look={bank.isActive ? "problem" : "main"}
                             title={bank.isActive ? t.bank.turnOffAsk(name(bank.bankName)) : t.bank.turnOnAsk(name(bank.bankName))}
                             text={bank.isActive ? t.settings.bankOffText : ""}
                             action={bank.isActive ? t.turnOff : t.turnOn}

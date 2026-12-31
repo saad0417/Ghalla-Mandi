@@ -24,9 +24,9 @@ export default function BankForm({ bank, onSaved }) {
 
     return (
         <form noValidate onSubmit={submit}>
-            <Field label={t.bank.name} error={errorOf("bankName")} {...register("bankName", needText)} />
+            <Field isNeeded label={t.bank.name} error={errorOf("bankName")} {...register("bankName", needText)} />
             <Field label={t.bank.branch} {...register("branchName")} />
-            <Field label={t.bank.code} hint={t.bank.codeHint} inputMode="numeric" maxLength={4} dir="ltr" className="rtl:text-right" error={errorOf("branchCode")} {...register("branchCode", { validate: (code) => /^\d{4}$/.test(code) || "fourDigits" })} />
+            <Field isNeeded label={t.bank.code} hint={t.bank.codeHint} inputMode="numeric" maxLength={4} dir="ltr" className="rtl:text-right" error={errorOf("branchCode")} {...register("branchCode", { validate: (code) => /^\d{4}$/.test(code) || "fourDigits" })} />
             <Problem error={saving.error} />
             <Button type="submit" busy={saving.isPending} className="w-full">{t.save}</Button>
         </form>

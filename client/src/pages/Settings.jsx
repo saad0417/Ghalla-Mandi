@@ -95,6 +95,7 @@ export default function Settings() {
             <Look />
             {can(user, "USER_MANAGE") && <Team user={user} />}
             {can(user, "BANK_MANAGE") && <Banks />}
+            {can(user, "ACTIVITY_VIEW") && <Part title={t.activity.title} text={t.activity.text}><ButtonLink look="second" to="activity">{t.activity.open}</ButtonLink></Part>}
         </>
     );
 }

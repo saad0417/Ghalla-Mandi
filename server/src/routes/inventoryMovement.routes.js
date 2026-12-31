@@ -5,8 +5,11 @@ import { createMovement,
          updateMovement,
          postMovement,
          cancelMovement,
-         deleteDraftMovement} from "../controllers/inventoryMovement.controller.js";
+         deleteDraftMovement,
+         getOutstanding,
+         settleFromGrain} from "../controllers/inventoryMovement.controller.js";
 import {checkPermission} from '../middlewares/auth.middleware.js'
+import { preventDuplicate } from "../middlewares/idempotency.middleware.js";
 
 const router = Router()
 
@@ -17,5 +20,7 @@ router.route("/update-movement/:movementId").patch(checkPermission("MOVEMENT_MAN
 router.route("/post-movement/:movementId").patch(checkPermission("MOVEMENT_MANAGE"), postMovement)
 router.route("/cancel-movement/:movementId").patch(checkPermission("MOVEMENT_CANCEL"), cancelMovement)
 router.route("/delete-draft-movement/:movementId").delete(checkPermission("MOVEMENT_MANAGE"), deleteDraftMovement)
+router.route("/get-outstanding/:movementId").get(checkPermission("PAYMENT_MANAGE"), getOutstanding)
+router.route("/settle-from-grain/:movementId").post(checkPermission("PAYMENT_MANAGE"), preventDuplicate, settleFromGrain)
 
 export default router

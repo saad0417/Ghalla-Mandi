@@ -11,7 +11,8 @@ export const requestLogger = (req, res, next) => {
             path,
             res.statusCode,
             `${Date.now() - start}ms`,
-            `user=${req.user?._id ?? "-"}`
+            `user=${req.user?._id ?? "-"}`,
+            `ip=${req.ip}` // must be the visitor's own address, or TRUST_PROXY is wrong
         );
     });
 

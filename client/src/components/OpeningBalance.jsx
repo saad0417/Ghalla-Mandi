@@ -6,7 +6,7 @@ import { request } from "../lib/api.js";
 import { useSave } from "../lib/data.js";
 import { needAmount, needChoice } from "../lib/forms.js";
 import { parseAmount, today } from "../lib/format.js";
-import { Button, TextButton } from "./Button.jsx";
+import { Button } from "./Button.jsx";
 import { AmountField, Field } from "./Field.jsx";
 import { Problem } from "./Problem.jsx";
 import { Sheet } from "./Sheet.jsx";
@@ -23,9 +23,9 @@ function Form({ account, owners, onSaved }) {
 
     return (
         <form noValidate onSubmit={handleSubmit((values) => saving.mutate(values))}>
-            <AmountField label={t.books.howMuchInside} error={errors.amount && t.need.amount} {...register("amount", needAmount)} />
-            <Field label={t.day} type="date" max={today()} error={errors.date && t.need.choose} {...register("date", needChoice)} />
-            <Field as="select" label={t.books.whoseMoney} {...register("equityAccountId")}>
+            <AmountField isNeeded label={t.books.howMuchInside} error={errors.amount && t.need.amount} {...register("amount", needAmount)} />
+            <Field isNeeded label={t.day} type="date" max={today()} error={errors.date && t.need.choose} {...register("date", needChoice)} />
+            <Field isNeeded as="select" label={t.books.whoseMoney} {...register("equityAccountId")}>
                 {owners.map(({ _id, name }) => <option key={_id} value={_id}>{name}</option>)}
             </Field>
             <p className="mb-4 text-second">{t.books.openingOnce}</p>
@@ -42,7 +42,7 @@ export function OpeningBalance({ account, owners }) {
 
     return (
         <>
-            <TextButton onClick={() => setIsOpen(true)}>{t.books.addOpening}</TextButton>
+            <Button look="second" size="small" onClick={() => setIsOpen(true)}>{t.books.addOpening}</Button>
             <Sheet isOpen={isOpen} onClose={() => setIsOpen(false)} title={t.books.addOpening}>
                 {owners.length ? <Form account={account} owners={owners} onSaved={() => setIsOpen(false)} /> : <p>{t.books.needOwner}</p>}
             </Sheet>

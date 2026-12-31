@@ -6,7 +6,7 @@ import { Loaded, LoadingRows } from "../components/Loading.jsx";
 import { Message } from "../components/Message.jsx";
 import { Actions, Section, Title } from "../components/Page.jsx";
 import { Photo } from "../components/Photo.jsx";
-import { Row, Rows } from "../components/Rows.jsx";
+import { Rows } from "../components/Rows.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { boxClass } from "../lib/box.js";
 import { useData, useGrains } from "../lib/data.js";
@@ -83,21 +83,36 @@ function FindCustomer() {
     );
 }
 
-// The customers with the largest amounts to pay, on a coloured box because this money must still be collected
+// The five customers with the largest amounts to pay. The longest bar is the largest amount.
 function MostOwed({ from, canOpen }) {
     const { t } = useLanguage();
 
     return (
-        <Section title={t.today.mostOwed} className="self-start rounded-panel bg-panel px-4.5 pt-1.5 pb-3 [&_ul]:[--color-panel:var(--color-page)]">
+        <Section title={t.today.mostOwed} className="self-start rounded-panel bg-panel px-4.5 pt-2 pb-4 computer:px-6 computer:pb-5">
             <Loaded from={from}>
                 {({ customers }) => {
                     const owing = customers.filter(({ currentBalance }) => currentBalance > 0);
-                    if (!owing.length) return <p className="border-y border-line py-6 text-second">{t.today.nobodyOwes}</p>;
+                    if (!owing.length) return <p className="pt-1 pb-2 text-second">{t.today.nobodyOwes}</p>;
 
+                    const Box = canOpen ? Link : "div";
                     return (
                         <>
-                            <Rows>{owing.map(({ _id, name, currentBalance }) => <Row key={_id} to={canOpen ? `/customers/${_id}` : undefined} title={name} end={amount(currentBalance)} />)}</Rows>
-                            <Link to="/reports?show=balances" className="touch mt-2 font-semibold text-blue hover:underline">{t.today.allBalances}</Link>
+                            <ol className="grid gap-1">
+                                {owing.map(({ _id, name, currentBalance }, index) => (
+                                    <li key={_id}>
+                                        <Box to={canOpen ? `/customers/${_id}` : undefined} className={`block py-2.5 ${canOpen ? "press-row [--color-panel:var(--color-page)]" : ""}`}>
+                                            <span className="flex items-baseline justify-between gap-4 text-name font-semibold">
+                                                <bdi className="min-w-0 wrap-break-word">{name}</bdi>
+                                                <bdi dir="ltr" className="shrink-0">{amount(currentBalance)}</bdi>
+                                            </span>
+                                            <span aria-hidden="true" className="mt-1.5 block h-2 rounded-full bg-line/50">
+                                                <span className="grow block h-full rounded-full bg-in" style={{ width: `${Math.max(currentBalance / owing[0].currentBalance * 100, 2)}%`, "--late": `${150 + index * 60}ms` }} />
+                                            </span>
+                                        </Box>
+                                    </li>
+                                ))}
+                            </ol>
+                            <Link to="/reports?show=balances" className="touch mt-1 font-semibold text-blue hover:underline">{t.today.allBalances}</Link>
                         </>
                     );
                 }}

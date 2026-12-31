@@ -38,6 +38,7 @@ export default function SignIn() {
         <Entrance title={t.signIn.title} lead={t.signIn.lead}>
             <form noValidate onSubmit={handleSubmit((values) => signIn.mutate(values))}>
                 <Field
+                    isNeeded
                     label={t.signIn.email}
                     type="email"
                     dir="ltr"
@@ -50,6 +51,7 @@ export default function SignIn() {
                     })}
                 />
                 <Field
+                    isNeeded
                     label={t.signIn.password}
                     type={isVisible ? "text" : "password"}
                     dir="ltr"

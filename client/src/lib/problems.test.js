@@ -16,7 +16,8 @@ test("the backend's reasons are written in plain words in both languages", () =>
         "A customer with this CNIC already exists!",
         "This was already saved!",
         "This record was changed by someone else! Reload and try again.",
-        "Only DRAFT movements can be posted!"
+        "Only DRAFT movements can be posted!",
+        "This is not the owner's email!"
     ];
 
     for (const message of messages) {

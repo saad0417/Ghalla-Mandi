@@ -1,6 +1,7 @@
 import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { hasPermission } from "../utils/permissions.js";
 import { readToken } from "../utils/session.js";
 
 // this middleware requires the user to be logged in.
@@ -43,13 +44,7 @@ export const checkPermission = (requiredPermission) => asyncHandler(async (req, 
     }
 
     // SUPER_ADMIN has full access
-    if (req.user.role === "SUPER_ADMIN") 
-    {
-        return next();
-    }
-
-    // Check whether user has the required permission
-    if (!req.user.permissions.includes(requiredPermission)) 
+    if (!hasPermission(req.user, requiredPermission))
     {
         throw new ApiError(403, "You don't have permission to perform this action!");
     }

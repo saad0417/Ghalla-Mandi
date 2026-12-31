@@ -6,16 +6,34 @@ import {asyncHandler} from '../utils/asyncHandler.js'
 import {ApiError} from '../utils/ApiError.js'
 import {ApiResponse} from '../utils/ApiResponse.js'
 import {countReceipts} from '../utils/requireStock.js'
+import {canConvert, convertQuantity} from '../utils/units.js'
 import {getPageAndLimit, isText} from '../utils/validate.js'
+
+const roundTo = (places, number) => Math.round(number * 10 ** places) / 10 ** places
+
+// Only the owner says how much there is and what it is worth. A price of zero means the average price that was paid.
+const checkStock = ({quantity, price}, user) => {
+
+    if(quantity === undefined && price === undefined) return
+
+    if(user.role !== "SUPER_ADMIN") throw new ApiError(403, "Only a SUPER_ADMIN can do this!")
+
+    if([quantity, price].some(number => number !== undefined && (!Number.isFinite(number) || number < 0)))
+    {
+        throw new ApiError(400, "Stock quantity and price must be zero or more!")
+    }
+}
 
 const createProduct = asyncHandler(async (req, res) => {
 
-    const {productName, unitOfMeasurement, kgPerUnit} = req.body
+    const {productName, unitOfMeasurement, kgPerUnit, quantity, price} = req.body
 
     if(!isText(productName) || !isText(unitOfMeasurement))
     {
         throw new ApiError(400, "product name of unit of measurement is missing!")
     }
+
+    checkStock({quantity, price}, req.user)
 
     const productDetails = {}
 
@@ -26,6 +44,10 @@ const createProduct = asyncHandler(async (req, res) => {
     {
         productDetails.kgPerUnit = kgPerUnit
     }
+
+    // No receipts yet, so all of it is what the owner wrote
+    if(quantity !== undefined) productDetails.stockAdjustment = roundTo(3, quantity)
+    if(price !== undefined) productDetails.stockPrice = price
 
     const duplicateProduct = await Product.findOne({productName, unitOfMeasurement})
 
@@ -133,13 +155,9 @@ const updateProduct = asyncHandler(async(req, res) => {
         throw new ApiError(400, "Invalid Product Id!")
     }
 
-    const {productName, unitOfMeasurement, kgPerUnit, isActive} = req.body
+    const {productName, unitOfMeasurement, kgPerUnit, isActive, quantity, price} = req.body
 
-    // Another unit would change how much the quantity set by the owner is
-    if(unitOfMeasurement !== undefined && await Product.exists({_id: productId, unitOfMeasurement: {$ne: unitOfMeasurement}, stockAdjustment: {$nin: [0, null]}}))
-    {
-        throw new ApiError(409, "The unit of a product with stock cannot be changed!")
-    }
+    checkStock({quantity, price}, req.user)
 
     const productDetails = {}
 
@@ -148,21 +166,33 @@ const updateProduct = asyncHandler(async(req, res) => {
     if(kgPerUnit !== undefined) productDetails.kgPerUnit = kgPerUnit
     if(isActive !== undefined) productDetails.isActive = isActive
 
-    const updateProduct = await Product.findByIdAndUpdate(
-        productId,
-        {
-            $set: productDetails
-        },
-        {
-            new: true,
-            runValidators: true
-        }
-    )
+    const updateProduct = await mongoose.connection.transaction(async (session) => {
 
-    if(!updateProduct)
-    {
-        throw new ApiError(404, "No Product Found!")
-    }
+        const product = await Product.findById(productId).session(session)
+
+        if(!product) throw new ApiError(404, "No Product Found!")
+
+        const {unitOfMeasurement: from, stockAdjustment = 0, stockPrice = 0} = product
+        const to = unitOfMeasurement ?? from
+
+        // The same grain counted in another unit: 10 maund are 400 kg, and 4,000 for a maund is 100 for a kilo
+        if(to !== from && canConvert(from, to))
+        {
+            productDetails.stockAdjustment = roundTo(6, convertQuantity(stockAdjustment, from, to))
+            productDetails.stockPrice = roundTo(6, stockPrice / convertQuantity(1, from, to))
+        }
+        else if(to !== from && (stockAdjustment || await InventoryMovement.exists({"items.product": product._id}).session(session)))
+        {
+            throw new ApiError(409, "The unit of a product with stock cannot be changed!")
+        }
+
+        // Receipts are counted on top of what the owner writes
+        if(quantity !== undefined) productDetails.stockAdjustment = roundTo(3, quantity - await countReceipts(product._id, to, session))
+        if(price !== undefined) productDetails.stockPrice = price
+
+        // Always written, so a sale at the same moment has to wait
+        return Product.findByIdAndUpdate(productId, {$set: productDetails}, {new: true, runValidators: true, session})
+    })
 
     return res
     .status(200)
@@ -257,46 +287,4 @@ const deleteProduct = asyncHandler(async (req, res) => {
     )
 })
 
-// Only the owner says how much there is. Receipts are counted on top of it.
-const setStock = asyncHandler(async (req, res) => {
-
-    if(req.user.role !== "SUPER_ADMIN") throw new ApiError(403, "Only a SUPER_ADMIN can do this!")
-
-    const {productId} = req.params
-    const {quantity} = req.body
-
-    if(!isValidObjectId(productId))
-    {
-        throw new ApiError(400, "Invalid Product Id!")
-    }
-
-    if(!Number.isFinite(quantity) || quantity < 0)
-    {
-        throw new ApiError(400, "Stock quantity must be zero or more!")
-    }
-
-    const product = await mongoose.connection.transaction(async (session) => {
-
-        const product = await Product.findById(productId).session(session)
-
-        if(!product) throw new ApiError(404, "No Product Found!")
-
-        const fromReceipts = await countReceipts(product._id, product.unitOfMeasurement, session)
-        const stockAdjustment = Math.round((quantity - fromReceipts) * 1000) / 1000
-
-        // Always written, so a sale at the same moment has to wait
-        return Product.findByIdAndUpdate(productId, {$set: {stockAdjustment}}, {new: true, session})
-    })
-
-    return res
-    .status(200)
-    .json(
-        new ApiResponse(
-            200,
-            product,
-            "Stock Set Successfully!"
-        )
-    )
-})
-
-export {createProduct, getAllProducts, getProductById, setStock, updateProduct, deactivateProduct, deleteProduct}
+export {createProduct, getAllProducts, getProductById, updateProduct, deactivateProduct, deleteProduct}

@@ -17,7 +17,7 @@ router.route("/create-payment").post(checkPermission("PAYMENT_MANAGE"), preventD
 router.route("/get-all-payments").get(checkPermission("PAYMENT_VIEW"), getAllPayments)
 router.route("/get-payment-by-id/:paymentId").get(checkPermission("PAYMENT_VIEW"), getPaymentById)
 router.route("/allocate-payment/:paymentId").patch(checkPermission("PAYMENT_MANAGE"), allocatePayment)
-router.route("/cancel-payment/:paymentId").patch(checkPermission("PAYMENT_MANAGE"), cancelPayment)
+router.route("/cancel-payment/:paymentId").patch(checkPermission("PAYMENT_CANCEL"), cancelPayment)
 router.route("/update-cheque-status/:paymentId/:breakdownId").patch(checkPermission("PAYMENT_MANAGE"), updateChequeStatus)
 router.route("/update-breakdown-image/:paymentId/:breakdownId").patch(
     checkPermission("PAYMENT_MANAGE"),

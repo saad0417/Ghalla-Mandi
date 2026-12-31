@@ -1,17 +1,15 @@
 import { Link, useSearchParams } from "react-router";
-import { useLanguage } from "../i18n/useLanguage.js";
 import { useTabName } from "../lib/tabName.js";
+import { Back } from "./Back.jsx";
 
 // The name of the page, also shown in the browser tab
 export function Title({ children, tab = children, back, end }) {
-    const { t } = useLanguage();
-
     useTabName(tab);
 
     return (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 computer:mb-7">
+            {back && <div className="basis-full print:hidden"><Back to={back} /></div>}
             <h1 className="min-w-0 grow basis-1/2 text-title leading-tight font-bold wrap-break-word">{children}</h1>
-            {back && <Link to={back} className="touch justify-end font-semibold text-blue hover:underline print:hidden">{t.back}</Link>}
             {end}
         </div>
     );
@@ -29,13 +27,16 @@ export function Section({ title, end, children, className = "" }) {
     );
 }
 
-// The two parts of a form: boxes, and one light panel with the result
-export function TwoParts({ children, panel }) {
+// The two parts of a form: boxes, and a paper with the result. The buttons are under the paper.
+export function TwoParts({ children, paper, end }) {
     return (
         <div className="computer:grid computer:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)] computer:gap-14">
             <div className="min-w-0">{children}</div>
             <div className="min-w-0">
-                <div className="rounded-panel bg-panel p-4.5 max-computer:mb-4 computer:sticky computer:top-22 computer:p-7">{panel}</div>
+                <div className="max-computer:mb-4 computer:sticky computer:top-22">
+                    {paper}
+                    <div className="mt-6">{end}</div>
+                </div>
             </div>
         </div>
     );

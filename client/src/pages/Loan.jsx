@@ -6,6 +6,7 @@ import { Loaded, LoadingPage } from "../components/Loading.jsx";
 import { Section, Title } from "../components/Page.jsx";
 import { PrintLinks, Ticket } from "../components/Print.jsx";
 import { Facts } from "../components/Rows.jsx";
+import { Slip } from "../components/Slip.jsx";
 import { Sum } from "../components/Sum.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
@@ -39,7 +40,7 @@ function Open({ loan }) {
                 parts={[]}
                 total={[[t.ticket.lent, money(principalAmount)], ...(interestAmount ? [[t.loan.interestAsk, money(interestAmount)]] : []), [t.ticket.repaid, money(repaidAmount)], [t.loan.left, money(isOff ? 0 : remainingAmount)]]}
             />
-            <Title tab={loanNumber} end={<PrintLinks />}>{t.loan.title(loanNumber)}</Title>
+            <Title tab={loanNumber} back="/loans" end={<PrintLinks />}>{t.loan.title(loanNumber)}</Title>
             <p className="-mt-3 mb-1 text-name wrap-break-word computer:-mt-4">
                 {t.loan.givenTo}{" "}
                 <TextLink to={can(user, "CUSTOMER_VIEW") && `/customers/${customer?._id}`}><bdi>{customer?.name}</bdi></TextLink>
@@ -48,16 +49,18 @@ function Open({ loan }) {
                 <span className="me-4 inline-block">{date(loan.loanDate)}</span>
                 <span className={isMarked ? `mark inline-block ${saved?.isNew ? "mark-new" : ""}` : "font-semibold text-ink"}>{state}</span>
             </p>
-            <div className="rounded-panel bg-panel p-4.5 computer:max-w-140 computer:p-7">
-                <Sum
-                    rows={[
-                        { label: t.loan.given, value: amount(principalAmount) },
-                        { label: t.loan.interestAsk, value: `+ ${amount(interestAmount)}`, isHidden: !interestAmount },
-                        { label: t.loan.back, value: `− ${amount(repaidAmount)}`, isHidden: !repaidAmount }
-                    ]}
-                    total={t.loan.left}
-                    value={money(isOff ? 0 : remainingAmount)}
-                />
+            <div className="computer:max-w-140">
+                <Slip kind={t.ticket.LOAN} day={date(loan.loanDate)}>
+                    <Sum
+                        rows={[
+                            { label: t.loan.given, value: amount(principalAmount) },
+                            { label: t.loan.interestAsk, value: `+ ${amount(interestAmount)}`, isHidden: !interestAmount },
+                            { label: t.loan.back, value: `− ${amount(repaidAmount)}`, isHidden: !repaidAmount }
+                        ]}
+                        total={t.loan.left}
+                        value={money(isOff ? 0 : remainingAmount)}
+                    />
+                </Slip>
             </div>
             {!isOff && remainingAmount > 0 && payWays.length > 0 && (
                 <Section title={t.loan.howRepay} className="print:hidden">
@@ -74,8 +77,8 @@ function Open({ loan }) {
                     [t.notes, notes && <bdi>{notes}</bdi>]
                 ]} />
             </div>
-            {canPay && !isOff && payment && (
-                <div className="mt-2">
+            {can(user, "PAYMENT_CANCEL") && !isOff && payment && (
+                <div className="mt-5">
                     {repaidAmount ? <p className="pt-2 text-second">{t.loan.cancelLater}</p> : (
                         <Ask
                             button={t.loan.cancel}

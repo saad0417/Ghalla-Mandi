@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
 import { useSave } from "../lib/data.js";
-import { Button, TextButton } from "./Button.jsx";
+import { Button } from "./Button.jsx";
 import { PasswordField } from "./PasswordField.jsx";
 import { Problem } from "./Problem.jsx";
 import { Sheet } from "./Sheet.jsx";
@@ -28,8 +28,8 @@ function Form({ path, asksOld, hint, onSaved }) {
     return (
         <form noValidate onSubmit={submit}>
             <p className="mb-5 text-second">{hint}</p>
-            {asksOld && <PasswordField label={t.settings.oldPassword} autoComplete="current-password" error={errors.oldPassword && t.need.write} {...register("oldPassword", { required: true })} />}
-            <PasswordField label={t.settings.newPassword} hint={t.settings.passwordHint} error={errors.newPassword && t.need.password} {...register("newPassword", { validate: (text) => text.trim().length >= 8 })} />
+            {asksOld && <PasswordField isNeeded label={t.settings.oldPassword} autoComplete="current-password" error={errors.oldPassword && t.need.write} {...register("oldPassword", { required: true })} />}
+            <PasswordField isNeeded label={t.settings.newPassword} hint={t.settings.passwordHint} error={errors.newPassword && t.need.password} {...register("newPassword", { validate: (text) => text.trim().length >= 8 })} />
             <Problem error={saving.error} />
             <Button type="submit" busy={saving.isPending} className="w-full">{saving.isPending ? t.saving : t.settings.savePassword}</Button>
         </form>
@@ -43,7 +43,7 @@ export function NewPassword({ button, ...props }) {
 
     return (
         <>
-            {props.asksOld ? <Button look="second" onClick={open}>{button}</Button> : <TextButton onClick={open}>{button}</TextButton>}
+            <Button look="second" size={props.asksOld ? "usual" : "small"} onClick={open}>{button}</Button>
             <Sheet isOpen={isOpen} onClose={() => setIsOpen(false)} title={button}><Form {...props} onSaved={() => setIsOpen(false)} /></Sheet>
         </>
     );

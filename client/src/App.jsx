@@ -17,6 +17,7 @@ const pages = [
     ["receipts/new", () => import("./pages/ReceiptForm.jsx"), { needs: "MOVEMENT_MANAGE", isForm: true, isWide: true }],
     ["receipts/:id", () => import("./pages/Receipt.jsx")],
     ["receipts/:id/edit", () => import("./pages/ReceiptForm.jsx"), { needs: "MOVEMENT_MANAGE", isForm: true, isWide: true }],
+    ["receipts/:id/pay-with-grain", () => import("./pages/GrainPay.jsx"), { needs: "PAYMENT_MANAGE", isForm: true, isWide: true }],
     ["payments", () => import("./pages/Payments.jsx")],
     ["payments/new", () => import("./pages/PaymentForm.jsx"), { needs: "PAYMENT_MANAGE", isForm: true, isWide: true }],
     ["payments/:id", () => import("./pages/Payment.jsx")],
@@ -33,6 +34,7 @@ const pages = [
     ["books", () => import("./pages/Books.jsx")],
     ["books/:id", () => import("./pages/Account.jsx"), { needs: "ACCOUNT_VIEW" }],
     ["settings", () => import("./pages/Settings.jsx")],
+    ["settings/activity", () => import("./pages/Activity.jsx"), { needs: "ACTIVITY_VIEW" }],
     ["settings/team/new", () => import("./pages/PersonForm.jsx"), { needs: "USER_MANAGE", isForm: true }],
     ["settings/team/:id", () => import("./pages/PersonForm.jsx"), { needs: "USER_MANAGE", isForm: true }]
 ];
@@ -82,7 +84,10 @@ export function App() {
             <RouterProvider router={router} />
             <Toaster
                 dir={direction}
-                position="top-center"
+                position="bottom-center"
+                // Above the menu and the buttons of a phone
+                offset="1.75rem"
+                mobileOffset={{ bottom: "9.5rem" }}
                 icons={{ success: <Sign />, error: <Sign isProblem /> }}
                 toastOptions={{
                     classNames: {

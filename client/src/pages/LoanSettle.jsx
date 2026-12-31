@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useOutletContext, useParams } from "react-router";
 import { toast } from "sonner";
+import { Discard } from "../components/Back.jsx";
 import { Button, ButtonLink } from "../components/Button.jsx";
 import { AmountField, Field } from "../components/Field.jsx";
 import { LeaveAsk } from "../components/LeaveAsk.jsx";
@@ -10,13 +11,14 @@ import { Message } from "../components/Message.jsx";
 import { Actions, Title, TwoParts } from "../components/Page.jsx";
 import { Problem } from "../components/Problem.jsx";
 import { Sentence } from "../components/Sentence.jsx";
+import { Slip } from "../components/Slip.jsx";
 import { Sum } from "../components/Sum.jsx";
-import { Ways } from "../components/Ways.jsx";
+import { Split, Ways } from "../components/Ways.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
 import { newKey, useData, useSave, useUnpaid } from "../lib/data.js";
 import { moveOnEnter, needAmount, toBreakdowns, totalOf, useLeave } from "../lib/forms.js";
-import { amount, money, name, parseAmount } from "../lib/format.js";
+import { amount, money, name, parseAmount, today } from "../lib/format.js";
 import { can } from "../lib/menu.js";
 import { receiptWords } from "../lib/words.js";
 
@@ -27,7 +29,7 @@ function Form({ loan, receipts }) {
     const { t, date } = useLanguage();
     const [key] = useState(newKey);
     const most = (receipt) => amount(Math.min(receipt.amountRemaining, loan.remainingAmount));
-    const form = useForm({ defaultValues: { receipt: receipts[0]._id, loanAmount: most(receipts[0]), ways: [] } });
+    const form = useForm({ defaultValues: { receipt: receipts[0]._id, loanAmount: most(receipts[0]), whole: "", ways: [] } });
     const { register, control, handleSubmit, setValue, formState: { errors, isDirty } } = form;
     const [receiptId, loanText, ways] = useWatch({ control, name: ["receipt", "loanAmount", "ways"] });
 
@@ -52,8 +54,8 @@ function Form({ loan, receipts }) {
 
     return (
         <form noValidate onKeyDown={moveOnEnter} onSubmit={handleSubmit((values) => { if (!problem) saving.mutate(values); })}>
-            <TwoParts panel={
-                <>
+            <TwoParts paper={
+                <Slip kind={t.ticket.LOAN} day={date(today())}>
                     <div aria-live="polite">
                         <p className="mb-5 text-name leading-snug wrap-break-word computer:text-[1.6rem]">
                             <Sentence parts={t.loan.settleSentence({ name: name(loan.customer?.name), amount: money(loanAmount), number: loan.loanNumber })} />
@@ -62,14 +64,18 @@ function Form({ loan, receipts }) {
                         {problem ? <p className="font-medium text-problem">{problem}</p> : (
                             <Sum rows={[{ label: t.loan.receiptAfter, value: amount(receiptAfter) }]} total={t.loan.loanAfter} value={money(loanAfter)} />
                         )}
+                        <Split ways={ways} />
                     </div>
-                    <div className="mt-5">
-                        <Problem error={saving.error} isMissing={Object.keys(errors).length > 0} />
-                        <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.loan.settleSave}</Button></Actions>
-                    </div>
+                </Slip>
+            } end={
+                <>
+                    <Problem error={saving.error} isMissing={Object.keys(errors).length > 0} />
+                    <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.loan.settleSave}</Button></Actions>
+                    <Discard to={`/loans/${loan._id}`} className="mt-3 w-full" />
                 </>
             }>
                 <Field
+                    isNeeded
                     as="select"
                     label={t.loan.settleWhich}
                     hint={`${date(receipt.date)}${t.comma}${t.payment.remaining(money(receipt.amountRemaining))}`}
@@ -77,7 +83,7 @@ function Form({ loan, receipts }) {
                 >
                     {receipts.map((item) => <option key={item._id} value={item._id}>{`${item.receiptNumber}${t.comma}${receiptWords(t, item)}`}</option>)}
                 </Field>
-                <AmountField label={t.loan.settleAmount} error={errors.loanAmount && t.need[errors.loanAmount.message]} {...register("loanAmount", needAmount)} />
+                <AmountField isNeeded label={t.loan.settleAmount} error={errors.loanAmount && t.need[errors.loanAmount.message]} {...register("loanAmount", needAmount)} />
                 <Ways form={form} label={t.loan.payNow} canBeEmpty />
             </TwoParts>
             <LeaveAsk blocker={blocker} />

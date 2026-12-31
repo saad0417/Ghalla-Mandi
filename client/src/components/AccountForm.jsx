@@ -29,10 +29,10 @@ export function AccountForm({ account, onSaved }) {
 
     return (
         <form noValidate onSubmit={handleSubmit((values) => saving.mutate(values))}>
-            <Field label={t.books.name} hint={t.books.nameHint} autoComplete="off" error={errors.name && t.need.write} {...register("name", needText)} />
+            <Field isNeeded label={t.books.name} hint={t.books.nameHint} autoComplete="off" error={errors.name && t.need.write} {...register("name", needText)} />
             {!account && (
                 <>
-                    <Field as="select" label={t.books.type} hint={t.books.example[accountType]} {...register("accountType")}>
+                    <Field isNeeded as="select" label={t.books.type} hint={t.books.example[accountType]} {...register("accountType")}>
                         {Object.keys(t.books.kind).map((kind) => <option key={kind} value={kind}>{t.books.kind[kind]}</option>)}
                     </Field>
                     {accountType === "ASSET" && <BankField value={bank} {...register("bank")} label={t.books.bank} hint={t.optional} onAdded={(id) => setValue("bank", id)} />}

@@ -44,7 +44,7 @@ export function ChangePictures({ button, path, fields }) {
             <Sheet isOpen={isOpen} onClose={() => setIsOpen(false)} title={button}>
                 <div className={fields.length > 1 ? "grid gap-x-4 computer:grid-cols-2" : ""}>
                     {fields.map(({ name, label }) => (
-                        <PictureField key={name} label={label} value={pictures[name]} onChange={(file) => setPictures((old) => ({ ...old, [name]: file }))} error={isTried && !pictures[name] && t.need.picture} />
+                        <PictureField isNeeded key={name} label={label} value={pictures[name]} onChange={(file) => setPictures((old) => ({ ...old, [name]: file }))} error={isTried && !pictures[name] && t.need.picture} />
                     ))}
                 </div>
                 <Problem error={saving.error} />

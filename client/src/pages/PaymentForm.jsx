@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useOutletContext, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { Discard } from "../components/Back.jsx";
 import { Button, TextButton } from "../components/Button.jsx";
 import { CustomerPicker } from "../components/CustomerPicker.jsx";
 import { Choice, Field } from "../components/Field.jsx";
@@ -11,8 +12,9 @@ import { Actions, Title, TwoParts } from "../components/Page.jsx";
 import { PickOpen } from "../components/PickOpen.jsx";
 import { Problem } from "../components/Problem.jsx";
 import { Sentence } from "../components/Sentence.jsx";
+import { Slip } from "../components/Slip.jsx";
 import { Sum } from "../components/Sum.jsx";
-import { Ways } from "../components/Ways.jsx";
+import { Split, Ways } from "../components/Ways.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
 import { extraClass } from "../lib/box.js";
@@ -23,14 +25,15 @@ import { can } from "../lib/menu.js";
 import { shareAmount } from "../lib/receipt.js";
 import { afterWords } from "../lib/words.js";
 
-function Form({ start }) {
-    const { t } = useLanguage();
+function Form({ start, back }) {
+    const { t, date } = useLanguage();
     const user = useOutletContext();
     const [key] = useState(newKey);
     const form = useForm({
         defaultValues: {
             direction: start.direction,
             customer: start.customer,
+            whole: "",
             ways: [newWay({ method: start.method, chequeDate: today(), amount: start.amount ? amount(start.amount) : "" })],
             purpose: "",
             date: today(),
@@ -38,7 +41,7 @@ function Form({ start }) {
         }
     });
     const { register, control, handleSubmit, setValue, formState: { errors, isDirty, dirtyFields } } = form;
-    const [direction, customer, ways, purpose] = useWatch({ control, name: ["direction", "customer", "ways", "purpose"] });
+    const [direction, customer, ways, purpose, day] = useWatch({ control, name: ["direction", "customer", "ways", "purpose", "date"] });
     const [chosen, setChosen] = useState(start.target && [start.target]); // nothing chosen yet means all of them
     const [isMoreOpen, setIsMoreOpen] = useState(false);
     const [isTried, setIsTried] = useState(false);
@@ -100,8 +103,8 @@ function Form({ start }) {
 
     return (
         <form noValidate onKeyDown={moveOnEnter} onSubmit={save}>
-            <TwoParts panel={
-                <>
+            <TwoParts paper={
+                <Slip kind={t.ticket[direction]} day={day && date(day)}>
                     <div aria-live="polite">
                         {total > 0 ? (
                             <>
@@ -118,20 +121,23 @@ function Form({ start }) {
                                     total={isReceived ? t.payment.youReceived : t.payment.youPaid}
                                     value={money(total)}
                                 />
+                                <Split ways={ways} />
                                 {Number.isFinite(balance) && <p className="mt-2 text-second">{afterWords(t, customer.name, balance)}</p>}
                                 {!isReceived && balance > customer?.creditLimit && <p className="mt-2 font-medium text-problem">{t.payment.overLimit(money(customer.creditLimit))}</p>}
                             </>
                         ) : <p className="py-2 text-second">{t.payment.previewHint}</p>}
                     </div>
-                    <div className="mt-5">
-                        <Problem error={saving.error} isMissing={Object.keys(errors).length > 0 || (isTried && isMissing)} />
-                        <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.payment.save}</Button></Actions>
-                    </div>
+                </Slip>
+            } end={
+                <>
+                    <Problem error={saving.error} isMissing={Object.keys(errors).length > 0 || (isTried && isMissing)} />
+                    <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.payment.save}</Button></Actions>
+                    <Discard to={back} className="mt-3 w-full" />
                 </>
             }>
-                {start.isAsked && <Choice label={t.payment.receiveOrPay} options={[{ value: "RECEIVED", text: t.payment.receive }, { value: "PAID", text: t.payment.pay }]} {...register("direction", { onChange: startAgain })} />}
+                {start.isAsked && <Choice isNeeded label={t.payment.receiveOrPay} options={[{ value: "RECEIVED", text: t.payment.receive }, { value: "PAID", text: t.payment.pay }]} {...register("direction", { onChange: startAgain })} />}
                 <Controller name="customer" control={control} rules={needChoice} render={({ field }) => (
-                    <CustomerPicker ref={field.ref} label={isReceived ? t.payment.whoFrom : t.payment.whoTo} value={field.value} onChange={(value) => { startAgain(); field.onChange(value); }} error={errors.customer && t.need[errors.customer.message]} />
+                    <CustomerPicker isNeeded ref={field.ref} label={isReceived ? t.payment.whoFrom : t.payment.whoTo} value={field.value} onChange={(value) => { startAgain(); field.onChange(value); }} error={errors.customer && t.need[errors.customer.message]} />
                 )} />
                 <Ways form={form} label={t.howMuch} />
                 {customer && (isLoading ? <LoadingRows count={2} /> : !isPurposeOpen ? (
@@ -141,7 +147,7 @@ function Form({ start }) {
                     </p>
                 ) : (
                     <div className="arrive">
-                        <Choice label={t.payment.whatFor} options={purposes.map((value) => ({ value, text: t.purpose[value] }))} {...register("purpose", { onChange: startAgain })} />
+                        <Choice isNeeded label={t.payment.whatFor} options={purposes.map((value) => ({ value, text: t.purpose[value] }))} {...register("purpose", { onChange: startAgain })} />
                         {open.length > 0 && (
                             <PickOpen
                                 label={purpose === "LOAN_REPAYMENT" ? t.payment.whichLoans : t.payment.whichReceipts}
@@ -156,7 +162,7 @@ function Form({ start }) {
                 ))}
                 {isMoreOpen ? (
                     <div className="arrive">
-                        <Field label={t.day} type="date" max={today()} error={errors.date && t.need[errors.date.message]} {...register("date", needChoice)} />
+                        <Field isNeeded label={t.day} type="date" max={today()} error={errors.date && t.need[errors.date.message]} {...register("date", needChoice)} />
                         <Field as="textarea" rows={2} label={t.notes} {...register("notes")} />
                     </div>
                 ) : <TextButton className={`mb-6 ${extraClass}`} onClick={() => setIsMoreOpen(true)}>{t.payment.more}</TextButton>}
@@ -177,15 +183,16 @@ export default function PaymentForm() {
     const loan = useData(`/loan/get-loan-by-id/${loanId}`, undefined, { enabled: Boolean(loanId), refetchOnWindowFocus: false });
     const type = { received: t.payment.receive, paid: t.payment.pay }[params.get("type")];
     const loading = <LoadingBoxes count={4} />;
+    const back = receiptId ? `/receipts/${receiptId}` : loanId ? `/loans/${loanId}` : "/payments";
     const target = receiptId ? receipt : loanId ? loan : { data: null };
 
     return (
         <>
-            <Title back={receiptId ? `/receipts/${receiptId}` : loanId ? `/loans/${loanId}` : "/payments"}>{type ?? t.payment.new}</Title>
+            <Title back={back}>{type ?? t.payment.new}</Title>
             {customer.isLoading ? loading : (
                 <Loaded from={target} loading={loading}>
                     {(data) => (
-                        <Form start={{
+                        <Form back={back} start={{
                             isAsked: !type,
                             direction: params.get("type") === "paid" ? "PAID" : "RECEIVED",
                             customer: customer.data ?? data?.customer ?? null,

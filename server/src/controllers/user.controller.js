@@ -14,8 +14,11 @@ import {Loan} from '../models/loan.model.js'
 import {Payment} from '../models/payment.model.js'
 import {clearAuthCookies, createSession, renewSession, setAuthCookies} from '../utils/session.js'
 import {mail} from '../utils/mail.js'
+import {hasPermission} from '../utils/permissions.js'
+import {saveActivity} from '../utils/saveActivity.js'
 import {getPageAndLimit, isText} from '../utils/validate.js'
 
+// A phone keyboard adds a space after a word, and nobody can see it. So the spaces around a password do not count.
 const checkPassword = (password) => {
     if(typeof password !== "string" || password.trim().length < 8)
     {
@@ -24,7 +27,13 @@ const checkPassword = (password) => {
 
     // bcrypt ignores everything after 72 bytes
     if(Buffer.byteLength(password) > 72) throw new ApiError(400, "Password is too long!")
+
+    return password.trim()
 }
+
+// Passwords saved before may still have spaces around them
+const isSamePassword = async (password, hash) =>
+    await bcrypt.compare(password, hash) || (password !== password.trim() && await bcrypt.compare(password.trim(), hash))
 
 // Stops staff from giving themselves or others more access than they have
 const checkGrant = (admin, role, permissions = [], alreadyGiven = []) => {
@@ -33,7 +42,7 @@ const checkGrant = (admin, role, permissions = [], alreadyGiven = []) => {
 
     if(role === "SUPER_ADMIN") throw new ApiError(403, "Only a SUPER_ADMIN can do this!")
 
-    if(permissions.some(permission => !admin.permissions.includes(permission) && !alreadyGiven.includes(permission)))
+    if(permissions.some(permission => !hasPermission(admin, permission) && !hasPermission({permissions: alreadyGiven}, permission)))
     {
         throw new ApiError(403, "You can only give permissions that you have!")
     }
@@ -78,7 +87,7 @@ const registerUser = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Required fields are missing!");
     }
 
-    checkPassword(password)
+    const newPassword = checkPassword(password)
 
     if(permissions !== undefined && !Array.isArray(permissions))
     {
@@ -97,7 +106,7 @@ const registerUser = asyncHandler(async (req, res) => {
    const userData = {
         name,
         email,
-        password,
+        password: newPassword,
         role,
         createdBy: req.user._id
     };
@@ -139,10 +148,11 @@ const loginUser = asyncHandler(async (req, res) => {
     const user = await User.findOne({email})
 
     // Same message and same time for both, so nobody can find out which emails have an account
-    const isCorrect = await bcrypt.compare(password, user?.password || UNKNOWN_USER_HASH)
+    const isCorrect = await isSamePassword(password, user?.password || UNKNOWN_USER_HASH)
 
     if(!user || !isCorrect)
     {
+        if(user) saveActivity(user, "login-failed")
         throw new ApiError(401, "Email or password is incorrect!")
     }
 
@@ -152,6 +162,7 @@ const loginUser = asyncHandler(async (req, res) => {
     }
 
     const {user: loggedInUser, ...tokens} = await createSession(user._id)
+    saveActivity(loggedInUser, "login")
 
     return setAuthCookies(res, tokens)
     .status(200)
@@ -169,6 +180,7 @@ const loginUser = asyncHandler(async (req, res) => {
 const logoutUser = asyncHandler(async (req, res) => {
 
     await User.updateOne({_id: req.user._id}, {$pull: {sessions: {_id: req.sessionId}}})
+    saveActivity(req.user, "logout")
 
     return clearAuthCookies(res)
     .status(200)
@@ -212,7 +224,7 @@ const changeCurrentPassword = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Please fill all the detils!")
     }
 
-    checkPassword(newPassword)
+    const password = checkPassword(newPassword)
 
     const user = await User.findById(req.user._id).select("+sessions")
 
@@ -221,17 +233,18 @@ const changeCurrentPassword = asyncHandler(async (req, res) => {
         throw new ApiError(404, "User not found!");
     }
 
-    const isPasswordCorrect = await user.isPasswordCorrect(oldPassword)
+    const isPasswordCorrect = await isSamePassword(oldPassword, user.password)
 
     if(!isPasswordCorrect)
     {
         throw new ApiError(400, "Wrong Old Password!")
     }
 
-    user.password = newPassword
+    user.password = password
     // Logs out all other devices
     user.sessions = user.sessions.filter(({_id}) => _id.equals(req.sessionId))
     await user.save()
+    saveActivity(user, "change-password")
 
     return res
     .status(200)
@@ -419,11 +432,11 @@ const resetUserPassword = asyncHandler(async (req, res) => {
 
     const {newPassword} = req.body
 
-    checkPassword(newPassword)
+    const password = checkPassword(newPassword)
 
     const user = await findUserToManage(req.params.userId, req.user)
 
-    user.password = newPassword
+    user.password = password
     user.sessions = [] // logs the user out everywhere
     await user.save()
 
@@ -442,7 +455,7 @@ const RESET_MINUTES = 30
 
 const hashToken = (token) => createHash("sha256").update(token).digest("hex")
 
-// Sends a link for a new password. The answer is the same for an unknown email, so nobody can find out who works here.
+// Sends a link for a new password, only to an owner. The owner gives the others a new password in the app.
 const forgotPassword = asyncHandler(async (req, res) => {
 
     const {email} = req.body
@@ -454,21 +467,28 @@ const forgotPassword = asyncHandler(async (req, res) => {
     const token = randomBytes(32).toString("hex")
 
     const user = await User.findOneAndUpdate(
-        { email: email.trim().toLowerCase(), isActive: true },
+        { email: email.trim().toLowerCase(), role: "SUPER_ADMIN", isActive: true },
         { $set: { resetTokenHash: hashToken(token), resetTokenExpiresAt: new Date(Date.now() + RESET_MINUTES * 60 * 1000) } }
     )
 
-    if(user)
-    {
-        // The part after # is never sent to a server, so the token is in no log
-        const link = `${process.env.CORS_ORIGIN}/new-password#${token}`
+    // The same answer for staff and for strangers, so nobody can find out who works here
+    if(!user) throw new ApiError(400, "This is not the owner's email!")
 
-        // Not awaited, because the wait would show that the email exists
-        mail.send({
+    // The part after # is never sent to a server, so the token is in no log
+    const link = `${process.env.CORS_ORIGIN}/new-password#${token}`
+
+    try
+    {
+        await mail.send({
             to: user.email,
             subject: "Your new password for Ghalla Mandi",
             text: `Open this link to choose a new password. It works once, for ${RESET_MINUTES} minutes.\n\n${link}\n\nIf you did not ask for it, do nothing. Your password stays the same.\n\nنیا پاس ورڈ لگانے کے لیے اوپر والا لنک کھولیں۔ یہ ${RESET_MINUTES} منٹ تک ایک بار چلے گا۔ اگر آپ نے نہیں کہا تو کچھ نہ کریں، آپ کا پاس ورڈ وہی رہے گا۔`
-        }).catch((error) => console.error("The password email was not sent:", error.message))
+        })
+    }
+    catch(error)
+    {
+        console.error("The password email was not sent:", error.message)
+        throw new ApiError(502, "The email could not be sent!")
     }
 
     return res
@@ -477,7 +497,38 @@ const forgotPassword = asyncHandler(async (req, res) => {
         new ApiResponse(
             200,
             {},
-            "If this email has an account, a link was sent to it!"
+            "The link was sent to the owner's email!"
+        )
+    )
+})
+
+// The owner whose link this is
+const findByLink = async (token) => {
+
+    const user = isText(token) && await User.findOne({
+        resetTokenHash: hashToken(token),
+        resetTokenExpiresAt: { $gt: new Date() },
+        role: "SUPER_ADMIN",
+        isActive: true
+    })
+
+    if(!user) throw new ApiError(400, "This link is used or expired!")
+
+    return user
+}
+
+// Whose password the link changes, partly hidden: sa•••@gmail.com
+const getLinkEmail = asyncHandler(async (req, res) => {
+
+    const {email} = await findByLink(req.body.token)
+
+    return res
+    .status(200)
+    .json(
+        new ApiResponse(
+            200,
+            { email: email.replace(/^(..?)[^@]*/, "$1•••") },
+            "Link Checked Successfully!"
         )
     )
 })
@@ -487,19 +538,14 @@ const setForgottenPassword = asyncHandler(async (req, res) => {
 
     const {token, newPassword} = req.body
 
-    checkPassword(newPassword)
+    const password = checkPassword(newPassword)
 
-    const user = isText(token) && await User.findOne({
-        resetTokenHash: hashToken(token),
-        resetTokenExpiresAt: { $gt: new Date() },
-        isActive: true
-    })
+    const user = await findByLink(token)
 
-    if(!user) throw new ApiError(400, "This link is used or expired!")
-
-    user.password = newPassword
+    user.password = password
     user.sessions = [] // logs the user out everywhere
     await user.save()
+    saveActivity(user, "change-password")
 
     return res
     .status(200)
@@ -526,5 +572,6 @@ export {
     getAllUsers,
     resetUserPassword,
     forgotPassword,
+    getLinkEmail,
     setForgottenPassword
 }

@@ -33,7 +33,7 @@ connectDB()
         console.log(`⚙️  Server is running at port : ${port}`);
     })
 
-    server.keepAliveTimeout = 50 * 1000 // the browser reuses its connection instead of opening a new one
+    server.keepAliveTimeout = 120 * 1000 // longer than the hosting's own, or it answers 502 now and then
 
     // On a restart, finish the running requests first, so no payment stops in the middle
     const stop = () => {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { AccountForm } from "../components/AccountForm.jsx";
 import { Ask } from "../components/Ask.jsx";
-import { TextButton } from "../components/Button.jsx";
+import { Button } from "../components/Button.jsx";
 import { Journal } from "../components/Journal.jsx";
 import { Loaded, LoadingPage } from "../components/Loading.jsx";
 import { OpeningBalance } from "../components/OpeningBalance.jsx";
@@ -40,10 +40,10 @@ function Open({ account, accounts }) {
                 ]} />
             </div>
             {canChange && (
-                <div className="mt-3 flex flex-wrap gap-x-8">
+                <div className="mt-5 flex flex-wrap items-center gap-3">
                     {/* Only the first entry of an account with real money can be a starting balance */}
                     {accountType === "ASSET" && isActive && balance === 0 && <OpeningBalance account={account} owners={accounts.filter((item) => item.accountType === "EQUITY" && item.isActive)} />}
-                    <TextButton onClick={() => setIsRenaming(true)}>{t.books.rename}</TextButton>
+                    <Button look="second" size="small" onClick={() => setIsRenaming(true)}>{t.books.rename}</Button>
                     <Ask
                         button={isActive ? t.turnOff : t.turnOn}
                         look={isActive ? "problem" : "main"}
