@@ -12,6 +12,9 @@ export const shrinkPicture = async (file) => {
     image.close();
 
     return new Promise((resolve, reject) => {
-        canvas.toBlob((blob) => (blob ? resolve(new File([blob], "picture.jpg", { type: "image/jpeg" })) : reject(new Error("Not a picture"))), "image/jpeg", 0.85);
+        const save = (blob) => (blob ? resolve(new File([blob], `picture.${blob.type.split("/")[1]}`, { type: blob.type })) : reject(new Error("Not a picture")));
+
+        // WebP is about a third smaller. A browser that cannot make it answers with a large PNG, so it makes a JPEG.
+        canvas.toBlob((blob) => (blob?.type === "image/webp" ? save(blob) : canvas.toBlob(save, "image/jpeg", 0.85)), "image/webp", 0.82);
     });
 };

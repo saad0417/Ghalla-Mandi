@@ -39,7 +39,7 @@ export const loanState = (t, { status, remainingAmount }) => {
 // Only the side, for lists that show the amount themselves
 export const sideWords = (t, balance) => (balance > 0 ? t.balance.owesYou : balance < 0 ? t.balance.youOweThem : t.balance.clear);
 
-const paths = { INVENTORY_MOVEMENT: "/receipts/", PAYMENT: "/payments/" };
+const paths = { INVENTORY_MOVEMENT: "/receipts/", PAYMENT: "/payments/", LOAN: "/loans/" };
 
 // One line of a customer's ledger: what happened, its number and the page that explains it
 export const ledgerWords = (t, { entryType, narration = "", reversalOf, sourceType, sourceId }) => ({

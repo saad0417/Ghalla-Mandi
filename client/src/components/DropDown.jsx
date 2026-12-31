@@ -14,7 +14,7 @@ export default function DropDown({ label, items, className }) {
                                 key={text}
                                 render={path && <Link to={path} />}
                                 onClick={onClick}
-                                className="flex min-h-12 w-full cursor-pointer items-center rounded-box px-4 text-start outline-none data-highlighted:bg-blue-light data-highlighted:text-blue"
+                                className="flex min-h-12 w-full cursor-pointer items-center rounded-box px-4 text-start outline-none data-highlighted:bg-blue/14 data-highlighted:text-blue"
                             >
                                 {text}
                             </Menu.Item>

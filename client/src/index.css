@@ -45,12 +45,12 @@
     --color-out: #b86f0c;
     --color-blue: #0c5a78;
     --color-blue-dark: #08455d;
-    --color-blue-light: #e0eff4;
+    --color-blue-light: #d5e9f0;
     --color-fill: #0c5a78;
     --color-fill-dark: #08455d;
     --color-bar: #0c5a78;
     --color-marker: #ffdf66;
-    --color-panel: #eff6f8;
+    --color-panel: #e3f0f5;
     --color-line: #aebec5;
     --color-edge: #6b7f87;
     --color-problem: #a8201a;
@@ -125,7 +125,7 @@
         --color-fill: #1a7396;
         --color-fill-dark: #1f7ca1;
         --color-bar: #232528;
-        --color-panel: #1c1e21;
+        --color-panel: #20292e;
         --color-line: #53575f;
         --color-edge: #868b93;
         --color-problem: #ffa198;
@@ -222,7 +222,7 @@
         animation: drift var(--time) var(--late) linear infinite;
     }
 
-    body:has([role="dialog"], [role="listbox"]) .drift {
+    body:has([role="dialog"], [role="listbox"], [role="menu"]) .drift {
         animation-play-state: paused;
     }
 
@@ -478,7 +478,19 @@ select {
     background-position: right 1rem center;
     background-size: 1rem;
     padding-inline-end: 2.75rem;
+    overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    align-content: center;
+}
+
+/* Two lists fit beside each other on a phone without cutting their words */
+@media (width < 64rem) {
+    select {
+        font-size: var(--text-body);
+        background-position-x: right 0.75rem;
+        padding-inline: 0.875rem 2rem;
+    }
 }
 
 @media screen {
@@ -488,15 +500,63 @@ select {
 }
 
 [dir="rtl"] select {
-    background-position-x: left 1rem;
+    background-position-x: left 0.75rem;
+}
+
+/* The open list is glass like the other lists. A browser that cannot do this yet shows its own list. */
+@supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+        appearance: base-select;
+    }
+
+    select::picker-icon {
+        display: none;
+    }
+
+    ::picker(select) {
+        @apply glass rounded-panel p-2 text-body text-ink;
+        min-inline-size: anchor-size(width);
+        max-block-size: 24rem;
+        margin-block: 6px;
+        overscroll-behavior: contain;
+        opacity: 0;
+        transition: opacity 150ms ease-out, display 150ms allow-discrete, overlay 150ms allow-discrete;
+    }
+
+    select:open::picker(select) {
+        opacity: 1;
+
+        @starting-style {
+            opacity: 0;
+        }
+    }
+
+    option {
+        @apply flex min-h-12 cursor-pointer items-center gap-4 rounded-box px-4 outline-none;
+    }
+
+    option:hover,
+    option:focus-visible {
+        @apply bg-blue/14;
+    }
+
+    option:checked {
+        @apply font-bold text-blue;
+    }
+
+    option::checkmark {
+        order: 1;
+        margin-inline-start: auto;
+    }
 }
 
 /* Clear glass for boxes with things to read and fill in, dark glass for short messages */
 @utility glass {
-    background: color-mix(in srgb, var(--color-glass) 86%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
-    box-shadow: 0 18px 50px rgb(6 40 54 / 0.24);
-    backdrop-filter: blur(20px) saturate(1.5);
+    background: linear-gradient(150deg, color-mix(in srgb, var(--color-glass) 80%, transparent), color-mix(in srgb, var(--color-blue-light) 64%, transparent));
+    border: 1px solid color-mix(in srgb, var(--color-glass) 75%, transparent);
+    box-shadow: 0 0 0 1px rgb(6 40 54 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.7), 0 18px 50px rgb(6 40 54 / 0.28);
+    backdrop-filter: blur(16px) saturate(1.7);
 
     @media (prefers-reduced-transparency: reduce) {
         background: var(--color-glass);
@@ -523,8 +583,10 @@ select {
 /* Blue glass over a golden photo turns green, so in the dark less of the photo comes through */
 @media screen {
     [data-theme="dark"] .glass {
-        background: color-mix(in srgb, var(--color-glass) 95%, transparent);
-        backdrop-filter: blur(20px);
+        background: linear-gradient(150deg, color-mix(in srgb, var(--color-glass) 82%, transparent), color-mix(in srgb, var(--color-blue-light) 74%, transparent));
+        border-color: rgb(255 255 255 / 0.18);
+        box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.12), 0 18px 50px rgb(0 0 0 / 0.5);
+        backdrop-filter: blur(16px);
     }
 
     [data-theme="dark"] .glass-dark {

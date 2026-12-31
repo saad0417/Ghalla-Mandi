@@ -8,7 +8,7 @@ const admin = { role: "SUPER_ADMIN", permissions: [] };
 const munshi = { role: "DATA_ENTRY", permissions: ["MOVEMENT_VIEW", "CUSTOMER_VIEW"] };
 
 test("the owner sees every page", () => {
-    assert.deepEqual(paths(admin), ["/today", "/receipts", "/payments", "/customers", "/loans", "/reports", "/stock", "/books", "/settings"]);
+    assert.deepEqual(paths(admin), ["/today", "/receipts", "/payments", "/customers", "/loans", "/stock", "/reports", "/books", "/settings"]);
 });
 
 test("others see only what they are allowed to", () => {

@@ -135,11 +135,12 @@ function Profit() {
                         <>
                             <BigLines rows={[
                                 [t.reports.commission, amount(summary.totalCommission)],
+                                ...(summary.totalInterest ? [[t.reports.interest, amount(summary.totalInterest)]] : []),
                                 [t.reports.costs, `−\u2060${amount(summary.totalExpenses)}`],
                                 [summary.netProfit < 0 ? t.reports.loss : t.reports.profit, money(summary.netProfit)]
                             ]} />
                             <Section title={t.reports.byMonth}>
-                                <ProfitRows rows={months.toReversed().map(({ month, commission, expenses, netProfit }) => ({ name: monthName(month), profit: netProfit, note: t.reports.monthNote({ commission: amount(commission), costs: amount(expenses) }) }))} />
+                                <ProfitRows rows={months.toReversed().map(({ month, commission, interest, expenses, netProfit }) => ({ name: monthName(month), profit: netProfit, note: t.reports.monthNote({ commission: amount(commission), interest: interest && amount(interest), costs: amount(expenses) }) }))} />
                             </Section>
                         </>
                     );
@@ -186,8 +187,8 @@ function OneDay() {
                             ]} />
                         </Section>
                         <div className="computer:grid computer:grid-cols-2 computer:gap-14">
-                            <Section title={t.payment.receive}><Facts rows={moneyRows(moneyIn)} /></Section>
-                            <Section title={t.payment.pay}><Facts rows={moneyRows(moneyOut)} /></Section>
+                            <Section title={t.reports.moneyIn}><Facts rows={moneyRows(moneyIn)} /></Section>
+                            <Section title={t.reports.moneyOut}><Facts rows={moneyRows(moneyOut)} /></Section>
                         </div>
                     </div>
                 )}

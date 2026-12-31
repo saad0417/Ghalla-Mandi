@@ -1,5 +1,6 @@
 import { useFieldArray, useWatch } from "react-hook-form";
 import { useLanguage } from "../i18n/useLanguage.js";
+import { extraClass } from "../lib/box.js";
 import { needAmount, needChoice, needText, newWay } from "../lib/forms.js";
 import { today } from "../lib/format.js";
 import { BankField } from "./BankField.jsx";
@@ -24,13 +25,13 @@ function Way({ index, form: { register, setValue, control, formState: { errors }
 
     return (
         <div className={index ? "border-t border-line pt-5" : ""}>
+            <AmountField label={label} error={errorOf("amount")} {...register(name("amount"), needAmount)} />
             <Choice
                 label={t.payment.how}
                 columns="grid-cols-3"
                 options={["CASH", "CHEQUE", "BANK_TRANSFER"].map((value) => ({ value, text: t.method[value] }))}
                 {...register(name("method"))}
             />
-            <AmountField label={label} error={errorOf("amount")} {...register(name("amount"), needAmount)} />
             {way.method === "CHEQUE" && (
                 <>
                     <div className="grid gap-x-4 computer:grid-cols-2">
@@ -47,7 +48,7 @@ function Way({ index, form: { register, setValue, control, formState: { errors }
                     <Field label={t.payment.transferNumber} dir="ltr" autoComplete="off" className="rtl:text-right" error={errorOf("transactionId")} {...register(name("transactionId"), needText)} />
                 </>
             )}
-            {onRemove && <TextButton className="-mt-4 mb-3" onClick={onRemove}>{t.remove}</TextButton>}
+            {onRemove && <TextButton className="-mt-2 mb-3" onClick={onRemove}>{t.remove}</TextButton>}
         </div>
     );
 }
@@ -62,7 +63,7 @@ export function Ways({ form, label, canBeEmpty }) {
             {fields.map(({ id }, index) => (
                 <Way key={id} index={index} form={form} label={label} onRemove={fields.length > 1 || canBeEmpty ? () => remove(index) : undefined} />
             ))}
-            <TextButton className="me-6 mb-4" onClick={() => append(newWay({ chequeDate: today() }))}>{fields.length ? t.payment.addWay : t.payment.addMoney}</TextButton>
+            <TextButton className={`me-2.5 mb-6 ${extraClass}`} onClick={() => append(newWay({ chequeDate: today() }))}>{fields.length ? t.payment.addWay : t.payment.addMoney}</TextButton>
         </>
     );
 }

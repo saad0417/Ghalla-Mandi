@@ -104,9 +104,9 @@ function Example() {
             <div>
                 <div className="max-w-104">
                     <Choice
-                        label={t.receipt.whatHappened}
+                        label={t.front.whatHappened}
                         name="sample"
-                        options={[{ value: "INWARD", text: t.receipt.weBought }, { value: "OUTWARD", text: t.receipt.weSold }]}
+                        options={[{ value: "INWARD", text: t.front.weBought }, { value: "OUTWARD", text: t.front.weSold }]}
                         ref={(input) => { if (input) input.checked = input.value === picked; }}
                         onChange={choose}
                     />
@@ -204,7 +204,7 @@ function Phone({ people }) {
                     ))}
                 </div>
                 <p className="flex gap-2 border-t border-line p-3">
-                    {[t.receipt.buy, t.receipt.sell].map((text) => <span key={text} className="flex min-h-13 flex-1 items-center justify-center rounded-box bg-fill px-2 py-1.5 text-center text-small leading-snug font-semibold text-white">{text}</span>)}
+                    {[t.front.buy, t.front.sell].map((text) => <span key={text} className="flex min-h-13 flex-1 items-center justify-center rounded-box bg-fill px-2 py-1.5 text-center text-small leading-snug font-semibold text-white">{text}</span>)}
                 </p>
                 <p className="flex justify-around border-t border-line py-3 text-small">
                     {["today", "receipts", "payments", "more"].map((word) => <span key={word} className={word === "receipts" ? "font-bold text-blue" : ""}>{t.menu[word]}</span>)}
@@ -219,7 +219,7 @@ function Notes({ people: [seller, mill] }) {
     const { t } = useLanguage();
     const notes = [
         [t.receipt.savedDone, seller, "start-0 top-[30%] computer:start-[8%] computer:top-[40%]"],
-        [t.payment.receive, mill, "end-0 top-[62%] computer:top-[56%]"]
+        [t.front.received, mill, "end-0 top-[62%] computer:top-[56%]"]
     ];
 
     return (
