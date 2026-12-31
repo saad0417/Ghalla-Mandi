@@ -90,7 +90,7 @@ The backend runs on Render and the frontend on Vercel. The browser only talks to
 1. **MongoDB Atlas:** in Network Access allow `0.0.0.0/0`, because Render's address can change.
 2. **Render:** New, Web Service, this repository. Root directory `server`, build command `npm ci`, start command `npm start`, health check path `/api/v1/healthcheck`. Add the settings of the table above without `PORT`, with `NODE_ENV=production` and `TRUST_PROXY=2`.
 3. Put the address of the Render service in `client/vercel.json`, and push.
-4. **Vercel:** Add New, Project, this repository. Root directory `client`, framework Vite. No settings are needed.
+4. **Vercel:** Add New, Project, this repository. Root directory `client`, framework Vite. No settings are needed. Press Enable under Analytics to count visitors. Only the kind of page is sent, never a name, number or search.
 5. **Render:** set `CORS_ORIGIN` to the Vercel address, without `/` at the end.
 
 On Render's free plan the backend sleeps after 15 minutes without visitors, and the "Forgot your password?" email cannot be sent, because the email ports are closed. A paid plan has neither limit.

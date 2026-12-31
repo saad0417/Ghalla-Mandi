@@ -114,9 +114,9 @@ export function Ways({ form, label, canBeEmpty }) {
                     onRemove={isSplit || canBeEmpty ? () => remove(index) : undefined}
                 />
             ))}
-            {!fields.length && <TextButton className={`mb-6 ${extraClass}`} onClick={() => append(newWay({ chequeDate: today() }))}>{t.payment.addMoney}</TextButton>}
-            {fields.length === 1 && <TextButton className={`mb-6 ${extraClass}`} onClick={split}>{t.payment.split}</TextButton>}
-            {isSplit && <TextButton className={`mb-6 ${extraClass}`} onClick={() => append(newWay({ chequeDate: today() }))}>{t.payment.addPart}</TextButton>}
+            {!fields.length && <TextButton className={`me-2.5 mb-6 ${extraClass}`} onClick={() => append(newWay({ chequeDate: today() }))}>{t.payment.addMoney}</TextButton>}
+            {fields.length === 1 && <TextButton className={`me-2.5 mb-6 ${extraClass}`} onClick={split}>{t.payment.split}</TextButton>}
+            {isSplit && <TextButton className={`me-2.5 mb-6 ${extraClass}`} onClick={() => append(newWay({ chequeDate: today() }))}>{t.payment.addPart}</TextButton>}
         </>
     );
 }

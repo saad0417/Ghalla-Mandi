@@ -179,7 +179,7 @@ function OneDay() {
             <Loaded from={summary}>
                 {({ inward, outward, totalCommission, moneyIn, moneyOut }) => (
                     <div>
-                        <Section title={t.menu.receipts}>
+                        <Section title={t.menu.receipts} className="computer:w-[calc(50%-1.75rem)]">
                             <Facts rows={[
                                 [t.reports.boughtCount(inward.count), amount(inward.amount)],
                                 [t.reports.soldCount(outward.count), amount(outward.amount)],

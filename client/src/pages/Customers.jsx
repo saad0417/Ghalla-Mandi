@@ -22,13 +22,13 @@ export default function Customers() {
         <>
             <Title>{t.menu.customers}</Title>
             <div className="mb-5 gap-4 computer:flex">
-                <div className="flex-1"><SearchBox label={t.customers.find} /></div>
+                <div className="flex-1 computer:*:h-full"><SearchBox label={t.customers.find} /></div>
                 {can(user, "CUSTOMER_MANAGE") && <Actions aboveMenu><ButtonLink to="/customers/new">{t.customers.add}</ButtonLink></Actions>}
             </div>
             <Loaded from={customers} loading={<LoadingRows isWide />}>
                 {({ customers: rows, pagination }) => (rows.length ? (
                     <>
-                        <Rows wide="people" heads={[t.columns.customer, t.customers.phone, t.columns.balance, ""]}>
+                        <Rows wide="people" heads={[t.columns.customer, t.customers.phone, "", t.columns.balance]}>
                             {rows.map(({ _id, name, phoneNumbers, currentBalance, isActive }) => (
                                 <Row
                                     key={_id}

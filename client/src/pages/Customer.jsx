@@ -28,7 +28,7 @@ function Details({ customer, canChange }) {
                 <Facts isWords rows={[
                     [t.customers.number, customer.customerCode],
                     [t.customers.father, customer.fatherName && <bdi>{customer.fatherName}</bdi>],
-                    [t.customers.phone, customer.phoneNumbers.map((phone) => <a key={phone} href={`tel:${phone}`} dir="ltr" className="touch block w-fit text-blue">{phone}</a>)],
+                    [t.customers.phone, customer.phoneNumbers.map((phone) => <a key={phone} href={`tel:${phone}`} dir="ltr" className="flex w-fit items-center text-blue max-computer:min-h-11 max-computer:first:-mt-2.5 max-computer:last:-mb-2.5">{phone}</a>)],
                     [t.customers.cnic, <bdi key="cnic" dir="ltr">{customer.cnicNumber}</bdi>],
                     [t.customers.address, <bdi key="address">{customer.address}</bdi>],
                     [t.customers.type, t.customerType[customer.customerType]],
@@ -53,8 +53,8 @@ function Details({ customer, canChange }) {
                 )}
             >
                 <div className="grid grid-cols-2 gap-4 computer:max-w-150">
-                    <Picture key={customer.cnicFrontImage} src={customer.cnicFrontImage} alt={t.customers.cnicFront} />
-                    <Picture key={customer.cnicBackImage} src={customer.cnicBackImage} alt={t.customers.cnicBack} />
+                    <Picture key={`front ${customer.cnicFrontImage}`} src={customer.cnicFrontImage} alt={t.customers.cnicFront} />
+                    <Picture key={`back ${customer.cnicBackImage}`} src={customer.cnicBackImage} alt={t.customers.cnicBack} />
                 </div>
             </Section>
             {customer.securityChecks.map((cheque) => (

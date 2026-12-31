@@ -82,7 +82,7 @@ function Open({ receipt }) {
                 </Slip>
             </div>
 
-            <div className="mt-4">
+            <div className="mt-9">
                 <Facts isWords rows={[
                     ...charges.filter(({ borneBy }) => borneBy === "AARTI").map((charge) => [t.receipt.ourCharge(chargeWords(t, charge)), amount(charge.amount)]),
                     [t.receipt.truck, vehicleNumber && <bdi>{vehicleNumber}</bdi>],
