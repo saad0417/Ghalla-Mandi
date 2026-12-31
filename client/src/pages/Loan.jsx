@@ -3,7 +3,7 @@ import { Ask } from "../components/Ask.jsx";
 import { ButtonLink, TextLink } from "../components/Button.jsx";
 import { List } from "../components/Lists.jsx";
 import { Loaded, LoadingPage } from "../components/Loading.jsx";
-import { Actions, Section, Title } from "../components/Page.jsx";
+import { Section, Title } from "../components/Page.jsx";
 import { PrintLinks, Ticket } from "../components/Print.jsx";
 import { Facts } from "../components/Rows.jsx";
 import { Sum } from "../components/Sum.jsx";
@@ -18,9 +18,15 @@ function Open({ loan }) {
     const { t, date } = useLanguage();
     const user = useOutletContext();
     const { state: saved } = useLocation();
-    const { _id, loanNumber, customer, principalAmount, repaidAmount, remainingAmount, dueDate, expectedSettlementProduct: grain, disbursementPayment: payment, notes } = loan;
+    const { _id, loanNumber, customer, principalAmount, interestAmount, repaidAmount, remainingAmount, dueDate, expectedSettlementProduct: grain, disbursementPayment: payment, notes } = loan;
     const { state, isMarked, isOff } = loanState(t, loan);
     const canPay = can(user, "PAYMENT_MANAGE");
+
+    // Each way opens its own form, already filled in with what is left
+    const payWays = [
+        ...(canPay ? ["CASH", "CHEQUE", "BANK_TRANSFER"].map((method) => [`/payments/new?type=received&customer=${customer?._id}&loan=${_id}&method=${method}`, t.method[method]]) : []),
+        ...(can(user, "LOAN_MANAGE") && can(user, "MOVEMENT_VIEW") ? [["settle", t.method.ADJUSTMENT]] : [])
+    ];
 
     return (
         <>
@@ -31,7 +37,7 @@ function Open({ loan }) {
                 state={state}
                 facts={[[t.ticket.number, loanNumber], [t.ticket.date, date(loan.loanDate)], [t.printSign.customer, <bdi key="name">{customer?.name}</bdi>], [t.loan.due, dueDate && date(dueDate)], [t.loan.withGrain, grain && <bdi>{grain.productName}</bdi>]]}
                 parts={[]}
-                total={[[t.ticket.lent, money(principalAmount)], [t.ticket.repaid, money(repaidAmount)], [t.loan.left, money(isOff ? 0 : remainingAmount)]]}
+                total={[[t.ticket.lent, money(principalAmount)], ...(interestAmount ? [[t.loan.interestAsk, money(interestAmount)]] : []), [t.ticket.repaid, money(repaidAmount)], [t.loan.left, money(isOff ? 0 : remainingAmount)]]}
             />
             <Title tab={loanNumber} end={<PrintLinks />}>{t.loan.title(loanNumber)}</Title>
             <p className="-mt-3 mb-1 text-name wrap-break-word computer:-mt-4">
@@ -46,13 +52,21 @@ function Open({ loan }) {
                 <Sum
                     rows={[
                         { label: t.loan.given, value: amount(principalAmount) },
+                        { label: t.loan.interestAsk, value: `+ ${amount(interestAmount)}`, isHidden: !interestAmount },
                         { label: t.loan.back, value: `− ${amount(repaidAmount)}`, isHidden: !repaidAmount }
                     ]}
                     total={t.loan.left}
                     value={money(isOff ? 0 : remainingAmount)}
                 />
             </div>
-            <div className="mt-4">
+            {!isOff && remainingAmount > 0 && payWays.length > 0 && (
+                <Section title={t.loan.howRepay} className="print:hidden">
+                    <div className="grid grid-cols-2 gap-2.5 computer:grid-cols-4">
+                        {payWays.map(([to, text]) => <ButtonLink key={to} to={to} className="px-2! max-computer:text-body!">{text}</ButtonLink>)}
+                    </div>
+                </Section>
+            )}
+            <div className="mt-6">
                 <Facts isWords rows={[
                     [t.loan.due, dueDate && date(dueDate)],
                     [t.loan.withGrain, grain && <bdi>{grain.productName}</bdi>],
@@ -60,14 +74,6 @@ function Open({ loan }) {
                     [t.notes, notes && <bdi>{notes}</bdi>]
                 ]} />
             </div>
-            {!isOff && remainingAmount > 0 && (canPay || can(user, "LOAN_MANAGE")) && (
-                <div className="mt-6">
-                    <Actions aboveMenu>
-                        {can(user, "LOAN_MANAGE") && can(user, "MOVEMENT_VIEW") && <ButtonLink look="second" to="settle">{t.loan.fromGrain}</ButtonLink>}
-                        {canPay && <ButtonLink to={`/payments/new?type=received&customer=${customer?._id}&loan=${_id}`}>{t.loan.repay}</ButtonLink>}
-                    </Actions>
-                </div>
-            )}
             {canPay && !isOff && payment && (
                 <div className="mt-2">
                     {repaidAmount ? <p className="pt-2 text-second">{t.loan.cancelLater}</p> : (

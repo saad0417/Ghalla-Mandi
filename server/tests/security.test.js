@@ -377,6 +377,17 @@ test("one user cannot send too many requests, and others are not affected", asyn
     await expectStatus(other.call("GET", "/product"), 200);
 });
 
+test("saving and reports have their own smaller limits", async () => {
+    const countBlocked = async (count, ...request) => {
+        const { call } = await createUser();
+        const statuses = await Promise.all(Array.from({ length: count }, () => call(...request).then(({ status }) => status)));
+        return statuses.filter((status) => status === 429).length;
+    };
+
+    assert.equal(await countBlocked(122, "POST", "/product/create-product", {}), 2);
+    assert.equal(await countBlocked(102, "GET", "/report/get-daily-summary"), 2);
+});
+
 test("changing a password is blocked after too many wrong tries", async () => {
     const staff = await createUser("MANAGER");
     const change = () => staff.call("PATCH", "/auth/change-password", { oldPassword: "wrong-one", newPassword: "password456" });

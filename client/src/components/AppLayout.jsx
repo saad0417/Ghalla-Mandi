@@ -94,8 +94,8 @@ export function AppLayout() {
     if (!user) return <Navigate to="/sign-in" replace state={user === null ? { from: location } : null} />;
 
     const items = visibleMenu(user);
-    // A computer has room for six, the others are in the menu of the person
-    const isOwn = ({ path: place }, index) => index > 5 || place === "/settings";
+    // A computer has room for seven, the others are in the menu of the person
+    const isOwn = ({ path: place }, index) => index > 6 || place === "/settings";
     const isAllowed = canOpen(user, location.pathname) && (!needs || can(user, needs));
 
     return (

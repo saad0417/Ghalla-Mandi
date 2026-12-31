@@ -28,7 +28,7 @@ function Details({ customer, canChange }) {
                 <Facts isWords rows={[
                     [t.customers.number, customer.customerCode],
                     [t.customers.father, customer.fatherName && <bdi>{customer.fatherName}</bdi>],
-                    [t.customers.phone, customer.phoneNumbers.map((phone) => <a key={phone} href={`tel:${phone}`} dir="ltr" className="block w-fit text-blue">{phone}</a>)],
+                    [t.customers.phone, customer.phoneNumbers.map((phone) => <a key={phone} href={`tel:${phone}`} dir="ltr" className="touch block w-fit text-blue">{phone}</a>)],
                     [t.customers.cnic, <bdi key="cnic" dir="ltr">{customer.cnicNumber}</bdi>],
                     [t.customers.address, <bdi key="address">{customer.address}</bdi>],
                     [t.customers.type, t.customerType[customer.customerType]],
@@ -129,7 +129,7 @@ export default function Customer() {
                 <>
                     <PrintTop />
                     <Title tab={data.name}><bdi>{data.name}</bdi></Title>
-                    <p className="-mt-3 mb-5 text-name font-semibold computer:-mt-5">
+                    <p className="-mt-2 mb-5 w-fit rounded-box bg-panel px-4 py-2 text-name font-bold computer:-mt-4">
                         {data.isActive ? balanceWords(t, data.currentBalance) : t.customers.isOff(balanceWords(t, data.currentBalance))}
                     </p>
                     {data.isActive && actions.length > 0 && (

@@ -5,8 +5,8 @@ const menu = [
     { path: "/payments", word: "payments", needs: ["PAYMENT_VIEW"] },
     { path: "/customers", word: "customers", needs: ["CUSTOMER_VIEW"] },
     { path: "/loans", word: "loans", needs: ["LOAN_VIEW"] },
-    { path: "/reports", word: "reports", needs: ["REPORT_VIEW"] },
     { path: "/stock", word: "stock", needs: ["REPORT_VIEW", "PRODUCT_MANAGE"] },
+    { path: "/reports", word: "reports", needs: ["REPORT_VIEW"] },
     { path: "/books", word: "books", needs: ["ACCOUNT_VIEW", "JOURNAL_VIEW"] },
     { path: "/settings", word: "settings" }
 ];

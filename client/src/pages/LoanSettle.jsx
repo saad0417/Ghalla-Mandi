@@ -63,7 +63,7 @@ function Form({ loan, receipts }) {
                         )}
                     </div>
                     <div className="mt-5">
-                        <Problem error={saving.error} />
+                        <Problem error={saving.error} isMissing={Object.keys(errors).length > 0} />
                         <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.loan.settleSave}</Button></Actions>
                     </div>
                 </>

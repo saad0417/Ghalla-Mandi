@@ -27,7 +27,8 @@ function Graphs({ by, periods }) {
 
     const now = periods[picked];
     const isLast = picked === periods.length - 1;
-    const { sold, bought, moneyIn, moneyOut, commission, expenses, netProfit } = now;
+    const { sold, bought, moneyIn, moneyOut, commission, interest, expenses, netProfit } = now;
+    const earned = (Math.round(commission * 100) + Math.round(interest * 100)) / 100;
     const answer = (first, second, words) => (first === second ? (first ? t.reports.same : t.reports.nothing) : first > second ? words[0] : words[1]);
 
     return (
@@ -57,13 +58,13 @@ function Graphs({ by, periods }) {
                         title={t.reports.profitOrLoss}
                         answer={t.reports.loss}
                         note={t.reports.costsWere(money(expenses))}
-                        parts={[{ text: t.reports.loss, colour: "less", value: -netProfit }, { text: t.reports.commission, colour: "in", value: commission }]}
+                        parts={[{ text: t.reports.loss, colour: "less", value: -netProfit }, { text: interest ? t.reports.earned : t.reports.commission, colour: "in", value: earned }]}
                     />
                 ) : (
                     <Ring
                         title={t.reports.profitOrLoss}
-                        answer={answer(commission, 0, [t.reports.profit])}
-                        note={t.reports.commissionWas(money(commission))}
+                        answer={answer(earned, 0, [t.reports.profit])}
+                        note={interest ? t.reports.earnedWas(money(earned)) : t.reports.commissionWas(money(commission))}
                         parts={[{ text: t.reports.profit, colour: "in", value: netProfit }, { text: t.reports.costs, colour: "out", value: expenses }]}
                     />
                 )}

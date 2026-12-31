@@ -25,6 +25,21 @@ export const userLimiter = createLimiter("Too many requests! Try again after a m
     keyGenerator: byUser
 });
 
+// Saving, changing and deleting. Nobody does this twice a second by hand.
+export const writeLimiter = createLimiter("Too many changes! Try again after a minute.", {
+    windowMs: MINUTE,
+    limit: 120,
+    keyGenerator: byUser,
+    skip: (req) => req.method === "GET"
+});
+
+// Reports add up every receipt, so they are the slowest requests
+export const reportLimiter = createLimiter("Too many reports! Try again after a minute.", {
+    windowMs: MINUTE,
+    limit: 100,
+    keyGenerator: byUser
+});
+
 // Only wrong logins are counted. One person's mistakes do not block others in the same office...
 const accountLoginLimiter = createLimiter("Too many login attempts! Try again after 15 minutes.", {
     windowMs: 15 * MINUTE,

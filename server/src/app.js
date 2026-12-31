@@ -5,7 +5,7 @@ import helmet from 'helmet'
 import compression from 'compression'
 import { errorHandler } from './middlewares/error.middleware.js';
 import { requestLogger } from './middlewares/logger.middleware.js';
-import { ipLimiter, userLimiter } from './middlewares/rateLimit.middleware.js';
+import { ipLimiter, reportLimiter, userLimiter, writeLimiter } from './middlewares/rateLimit.middleware.js';
 import { checkBody } from './middlewares/checkBody.middleware.js';
 import { ApiError } from './utils/ApiError.js';
 
@@ -77,7 +77,7 @@ import reportRouter from './routes/report.routes.js'
 app.use("/api/v1/healthcheck", healthCheckRouter)
 app.use("/api/v1/auth", authRouter)
 
-app.use(verifyJWT, userLimiter)
+app.use(verifyJWT, userLimiter, writeLimiter)
 
 
 // Routes Decleration
@@ -91,7 +91,7 @@ app.use("/api/v1/inv", inventoryMovementRouter)
 app.use("/api/v1/ledger", ledgerEntryRouter)
 app.use("/api/v1/payment", paymentRouter)
 app.use("/api/v1/loan", loanRouter)
-app.use("/api/v1/report", reportRouter)
+app.use("/api/v1/report", reportLimiter, reportRouter)
 
 // a wrong URL reaches here because no route matched
 app.use((req, res, next) => {

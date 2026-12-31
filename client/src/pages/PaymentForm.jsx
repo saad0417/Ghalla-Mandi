@@ -14,6 +14,7 @@ import { Sum } from "../components/Sum.jsx";
 import { Ways } from "../components/Ways.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
+import { extraClass } from "../lib/box.js";
 import { newKey, useData, useOpenLoans, useSave, useUnpaid } from "../lib/data.js";
 import { moveOnEnter, needChoice, newWay, toBreakdowns, totalOf, useLeave } from "../lib/forms.js";
 import { amount, money, name, today } from "../lib/format.js";
@@ -29,7 +30,7 @@ function Form({ start }) {
         defaultValues: {
             direction: start.direction,
             customer: start.customer,
-            ways: [newWay({ chequeDate: today(), amount: start.amount ? amount(start.amount) : "" })],
+            ways: [newWay({ method: start.method, chequeDate: today(), amount: start.amount ? amount(start.amount) : "" })],
             purpose: "",
             date: today(),
             notes: ""
@@ -40,6 +41,7 @@ function Form({ start }) {
     const [chosen, setChosen] = useState(start.target && [start.target]); // nothing chosen yet means all of them
     const [isMoreOpen, setIsMoreOpen] = useState(false);
     const [isTried, setIsTried] = useState(false);
+    const [isPurposeOpen, setIsPurposeOpen] = useState(false); // the app chooses, the oldest receipts first
     const isReceived = direction === "RECEIVED";
 
     const receipts = useUnpaid(customer?._id, direction, can(user, "MOVEMENT_VIEW"));
@@ -121,17 +123,22 @@ function Form({ start }) {
                         ) : <p className="py-2 text-second">{t.payment.previewHint}</p>}
                     </div>
                     <div className="mt-5">
-                        <Problem error={saving.error} />
+                        <Problem error={saving.error} isMissing={Object.keys(errors).length > 0 || (isTried && isMissing)} />
                         <Actions><Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.payment.save}</Button></Actions>
                     </div>
                 </>
             }>
-                <Choice label={t.payment.whatHappened} options={[{ value: "RECEIVED", text: t.payment.weReceived }, { value: "PAID", text: t.payment.wePaid }]} {...register("direction", { onChange: startAgain })} />
+                {start.isAsked && <Choice label={t.payment.receiveOrPay} options={[{ value: "RECEIVED", text: t.payment.receive }, { value: "PAID", text: t.payment.pay }]} {...register("direction", { onChange: startAgain })} />}
                 <Controller name="customer" control={control} rules={needChoice} render={({ field }) => (
                     <CustomerPicker ref={field.ref} label={isReceived ? t.payment.whoFrom : t.payment.whoTo} value={field.value} onChange={(value) => { startAgain(); field.onChange(value); }} error={errors.customer && t.need[errors.customer.message]} />
                 )} />
                 <Ways form={form} label={t.howMuch} />
-                {customer && (isLoading ? <LoadingRows count={2} /> : (
+                {customer && (isLoading ? <LoadingRows count={2} /> : !isPurposeOpen ? (
+                    <p className="arrive mb-3 flex flex-wrap items-center gap-x-4">
+                        <span><span className="font-semibold">{t.payment.whatFor}</span> {t.purpose[purpose]}</span>
+                        <TextButton onClick={() => setIsPurposeOpen(true)}>{t.change}</TextButton>
+                    </p>
+                ) : (
                     <div className="arrive">
                         <Choice label={t.payment.whatFor} options={purposes.map((value) => ({ value, text: t.purpose[value] }))} {...register("purpose", { onChange: startAgain })} />
                         {open.length > 0 && (
@@ -151,7 +158,7 @@ function Form({ start }) {
                         <Field label={t.day} type="date" max={today()} error={errors.date && t.need[errors.date.message]} {...register("date", needChoice)} />
                         <Field as="textarea" rows={2} label={t.notes} {...register("notes")} />
                     </div>
-                ) : <TextButton className="mb-6" onClick={() => setIsMoreOpen(true)}>{t.payment.more}</TextButton>}
+                ) : <TextButton className={`mb-6 ${extraClass}`} onClick={() => setIsMoreOpen(true)}>{t.payment.more}</TextButton>}
             </TwoParts>
         </form>
     );
@@ -166,20 +173,23 @@ export default function PaymentForm() {
     const customer = useData(`/cust/getCustomerById/${customerId}`, undefined, { enabled: Boolean(customerId) && can(user, "CUSTOMER_VIEW"), refetchOnWindowFocus: false });
     const receipt = useData(`/inv/get-movement-by-id/${receiptId}`, undefined, { enabled: Boolean(receiptId), refetchOnWindowFocus: false });
     const loan = useData(`/loan/get-loan-by-id/${loanId}`, undefined, { enabled: Boolean(loanId), refetchOnWindowFocus: false });
+    const type = { received: t.payment.receive, paid: t.payment.pay }[params.get("type")];
     const loading = <LoadingBoxes count={4} />;
     const target = receiptId ? receipt : loanId ? loan : { data: null };
 
     return (
         <>
-            <Title back={receiptId ? `/receipts/${receiptId}` : loanId ? `/loans/${loanId}` : "/payments"}>{t.payment.new}</Title>
+            <Title back={receiptId ? `/receipts/${receiptId}` : loanId ? `/loans/${loanId}` : "/payments"}>{type ?? t.payment.new}</Title>
             {customer.isLoading ? loading : (
                 <Loaded from={target} loading={loading}>
                     {(data) => (
                         <Form start={{
+                            isAsked: !type,
                             direction: params.get("type") === "paid" ? "PAID" : "RECEIVED",
                             customer: customer.data ?? data?.customer ?? null,
                             target: data?._id,
                             isLoan: Boolean(loanId),
+                            method: ["CHEQUE", "BANK_TRANSFER"].find((method) => method === params.get("method")) ?? "CASH",
                             amount: data?.amountRemaining ?? data?.remainingAmount
                         }} />
                     )}

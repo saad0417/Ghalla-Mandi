@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLanguage } from "../i18n/useLanguage.js";
+import { extraClass } from "../lib/box.js";
 import { useData } from "../lib/data.js";
 import { amount, today } from "../lib/format.js";
 import { balanceWords, ledgerWords } from "../lib/words.js";
@@ -20,7 +21,7 @@ export function Ledger({ customerId }) {
     return (
         <>
             <div className="flex flex-wrap items-end justify-between gap-x-6 pb-3 print:hidden">
-                {isPeriodOpen ? <div className="arrive"><Period value={period} onChange={setPeriod} max={today()} /></div> : <TextButton className="rounded-box border border-edge px-3" onClick={() => setIsPeriodOpen(true)}>{t.chooseDays}</TextButton>}
+                {isPeriodOpen ? <div className="arrive"><Period value={period} onChange={setPeriod} max={today()} /></div> : <TextButton className={extraClass} onClick={() => setIsPeriodOpen(true)}>{t.chooseDays}</TextButton>}
                 <div className={isPeriodOpen ? "mb-4" : ""}><PrintLinks /></div>
             </div>
             <Loaded from={ledger} loading={<LoadingRows isWide />}>

@@ -3,6 +3,7 @@ import { useLanguage } from "../i18n/useLanguage.js";
 
 const wideClass = "computer:grid computer:min-h-14 computer:items-center computer:gap-4 computer:py-2";
 const columns = {
+    stock: "computer:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_13rem_9rem]",
     list: "computer:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1.1fr)_8.5rem_9.5rem]",
     people: "computer:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_10rem_7rem]",
     ledger: "computer:grid-cols-[7.5rem_minmax(0,1fr)_6rem_10rem_13rem]"
@@ -39,7 +40,7 @@ export function Rows({ wide, heads, children }) {
     return (
         <>
             {heads && (
-                <div aria-hidden="true" className={`hidden gap-4 border-b-[1.5px] border-edge pb-1.5 text-small font-semibold text-second computer:grid *:nth-last-2:text-end rtl:*:nth-last-2:text-start *:last:text-end ${columns[wide]}`}>
+                <div aria-hidden="true" className={`hidden gap-4 rounded-box bg-panel py-2 text-small font-bold text-ink shadow-[-12px_0_0_var(--color-panel),12px_0_0_var(--color-panel)] computer:grid print:rounded-none print:border-b print:border-edge print:shadow-none *:nth-last-2:text-end rtl:*:nth-last-2:text-start *:last:text-end ${columns[wide]}`}>
                     {heads.map((head) => <span key={head}>{head}</span>)}
                 </div>
             )}

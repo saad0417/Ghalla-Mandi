@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import { createBank, createCustomer, createProduct, createReceipt, createUser, expectBalance, expectStatus, images, postReceipt, send, start, stop } from "./helpers.js";
 import { Product } from "../src/models/product.model.js";
 import { Customer } from "../src/models/customer.model.js";
@@ -11,9 +11,12 @@ let admin, call, bank;
 
 before(async () => {
     await start();
+    bank = await createBank();
+});
+// A new user each time, because one user may only save 120 things in a minute
+beforeEach(async () => {
     admin = await createUser();
     call = admin.call;
-    bank = await createBank();
 });
 after(stop);
 
@@ -103,6 +106,8 @@ test("grain can be bought and sold in any unit", async () => {
     const stock = await inStock();
     assert.equal(stock.length, 1);
     assert.deepEqual([stock[0].unitOfMeasurement, stock[0].quantityPurchased, stock[0].quantitySold, stock[0].quantityInStock], ["MAUND", 25, 15, 10]);
+    // 100,000 for 25 maund is 4,000 for one, and 10 are left
+    assert.deepEqual([stock[0].averageRate, stock[0].stockValue], [4000, 40000]);
 
     // The two lines together need 401 kg
     const tooMuch = await createReceipt(call, "OUTWARD", customer, product, 1, 1, { items: [item("MAUND", 5, 4000), item("KG", 201, 100)] });
@@ -265,6 +270,48 @@ test("a loan is given, repaid and settled from crop", async () => {
     await expectStatus(give(2000000), 400); // over the credit limit
 });
 
+test("a loan can have interest, and it goes away with the loan", async () => {
+    const customer = await createCustomer(admin, { creditLimit: 60000 });
+    const date = "2025-06-15T10:00:00Z";
+    const give = (details) => call("POST", "/loan/create-loan", { customer: customer._id, loanDate: date, principalAmount: 50000, breakdowns: [cash(50000)], ...details });
+    const interestOf = async (query) => (await expectStatus(call("GET", `/report/get-profit-report?${query}`), 200)).summary.totalInterest;
+    const june = "from=2025-06-01&to=2025-06-30";
+
+    for (const interestAmount of [-1, 0.001, "5000", null]) await expectStatus(give({ interestAmount }), 400);
+    await expectStatus(give({ interestAmount: 10000.01 }), 400); // money and interest together are over the limit
+    await expectBalance(call, customer, 0);
+
+    const loan = await expectStatus(give({ interestAmount: 5000 }), 201);
+    assert.deepEqual([loan.principalAmount, loan.interestAmount, loan.remainingAmount], [50000, 5000, 55000]);
+    await expectBalance(call, customer, 55000);
+    assert.equal(await interestOf(june), 5000);
+
+    // It is closed only when the interest is paid back too
+    const repay = (amount) => pay(customer, amount, { purpose: "LOAN_REPAYMENT", allocations: [loanPart(loan, amount)] });
+    const first = await expectStatus(repay(50000), 201);
+    assert.equal((await Loan.findById(loan._id)).status, "PARTIALLY_REPAID");
+    await expectStatus(repay(5000.01), 400);
+    const second = await expectStatus(repay(5000), 201);
+    assert.equal((await Loan.findById(loan._id)).status, "CLOSED");
+    await expectBalance(call, customer, 0);
+
+    for (const { _id } of [first, second]) await expectStatus(cancelPayment(_id), 200);
+    await expectStatus(cancelPayment(loan.disbursementPayment), 200);
+    await expectBalance(call, customer, 0);
+    assert.equal(await interestOf(june), 0);
+
+    // Half of the money was a cheque that bounced, so half of the interest goes too
+    const mixed = await expectStatus(give({ interestAmount: 5000, breakdowns: [cash(25000), cheque(25000)] }), 201);
+    const payment = await expectStatus(call("GET", `/payment/get-payment-by-id/${mixed.disbursementPayment}`), 200);
+    await expectStatus(setCheque(payment, "BOUNCED"), 200);
+    const saved = await Loan.findById(mixed._id);
+    assert.deepEqual([saved.principalAmount, saved.interestAmount, saved.remainingAmount], [25000, 2500, 27500]);
+    await expectBalance(call, customer, 27500);
+
+    await expectStatus(cancelPayment(mixed.disbursementPayment), 200);
+    await expectBalance(call, customer, 0);
+});
+
 test("reports count only what is real", async () => {
     const [customer, product] = [await createCustomer(admin), await createProduct("Report crop")];
     const date = "2025-03-31T20:00:00Z"; // 1 April in Pakistan
@@ -275,7 +322,7 @@ test("reports count only what is real", async () => {
     await createReceipt(call, "OUTWARD", customer, product, 1, 999, { date, commissionValue: 9 }); // a draft
 
     const profit = await expectStatus(call("GET", "/report/get-profit-report?from=2025-04-01&to=2025-04-30"), 200);
-    assert.deepEqual(profit.months, [{ month: "2025-04", commission: 62, expenses: 14.5, netProfit: 47.5 }]);
+    assert.deepEqual(profit.months, [{ month: "2025-04", commission: 62, interest: 0, expenses: 14.5, netProfit: 47.5 }]);
 
     const payment = await expectStatus(pay(customer, 300, { date, breakdowns: [cash(100), cheque(200)], allocations: [receiptPart(sale, 300)] }), 201);
     await expectStatus(setCheque(payment, "BOUNCED"), 200);
@@ -364,6 +411,10 @@ test("the overview adds up days, weeks and months in Pakistan time", async () =>
     await createReceipt(call, "OUTWARD", customer, product, 1, 999, { date }); // a draft
     const payment = await expectStatus(pay(customer, 300, { date, breakdowns: [cash(100), cheque(200)], allocations: [receiptPart(sale, 300)] }), 201);
 
+    const lent = (interestAmount) => expectStatus(call("POST", "/loan/create-loan", { customer: customer._id, loanDate: date, principalAmount: 500, interestAmount, breakdowns: [cash(500)] }), 201);
+    await lent(30);
+    await expectStatus(cancelPayment((await lent(70)).disbursementPayment), 200);
+
     const added = async (by, matches) => {
         const now = (await read(by)).find(matches);
         const old = before[by].find(matches);
@@ -372,7 +423,7 @@ test("the overview adds up days, weeks and months in Pakistan time", async () =>
     const isMonth = (period) => period.start === start;
     // The Monday on or before that day
     const monday = new Date(Date.parse(start) - (new Date(start).getUTCDay() + 6) % 7 * 86400000).toISOString().slice(0, 10);
-    const expected = { bought: 950, sold: 612, commission: 62, expenses: 50, netProfit: 12, moneyIn: 300, moneyOut: 0 };
+    const expected = { bought: 950, sold: 612, commission: 62, interest: 30, expenses: 50, netProfit: 42, moneyIn: 300, moneyOut: 500 };
 
     assert.deepEqual(await added("month", isMonth), expected);
     assert.deepEqual(await added("week", (period) => period.start === monday), expected);

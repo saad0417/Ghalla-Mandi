@@ -1,6 +1,6 @@
+import { lazy, Suspense } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router";
 import { ButtonLink } from "../components/Button.jsx";
-import { CustomerPicker } from "../components/CustomerPicker.jsx";
 import { ReceiptRow } from "../components/Lists.jsx";
 import { Loaded, LoadingRows } from "../components/Loading.jsx";
 import { Message } from "../components/Message.jsx";
@@ -8,11 +8,15 @@ import { Actions, Section, Title } from "../components/Page.jsx";
 import { Photo } from "../components/Photo.jsx";
 import { Row, Rows } from "../components/Rows.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
+import { boxClass } from "../lib/box.js";
 import { useData, useGrains } from "../lib/data.js";
 import { amount, money, today } from "../lib/format.js";
 import { can, visibleMenu } from "../lib/menu.js";
 import { problemWords } from "../lib/problems.js";
 import { useTabName } from "../lib/tabName.js";
+
+// The list to search in is a large file, so the page is shown without waiting for it
+const CustomerPicker = lazy(() => import("../components/CustomerPicker.jsx").then((file) => ({ default: file.CustomerPicker })));
 
 // The day, what is owed, and the two things done all day. On a computer the wheat field comes out of its colour.
 function Band({ rows, children }) {
@@ -41,8 +45,8 @@ function Waiting({ children, to, count }) {
     const { t } = useLanguage();
 
     return (
-        <p className="flex items-center justify-between gap-5 border-b border-line py-1">
-            <span><span className="mark">{children}</span></span>
+        <p className="mt-2 flex items-center justify-between gap-5 rounded-box bg-marker/40 px-4 font-semibold dark:bg-marker/18">
+            <span>{children}</span>
             <Link to={to} className="touch font-semibold text-blue hover:underline">{t.today.see(count)}</Link>
         </p>
     );
@@ -72,17 +76,19 @@ function FindCustomer() {
     // The box itself says what it is for, so the label is only for screen readers
     return (
         <div className="w-full max-computer:mt-2 max-computer:mb-2 computer:w-73 [&_label]:sr-only [&_p]:hidden">
-            <CustomerPicker label={t.customers.find} value={null} onChange={(customer) => customer && navigate(`/customers/${customer._id}`)} />
+            <Suspense fallback={<input readOnly aria-label={t.customers.find} placeholder={t.customers.find} className={`${boxClass()} placeholder:text-second`} />}>
+                <CustomerPicker label={t.customers.find} value={null} onChange={(customer) => customer && navigate(`/customers/${customer._id}`)} />
+            </Suspense>
         </div>
     );
 }
 
-// The customers with the largest amounts to pay
+// The customers with the largest amounts to pay, on a coloured box because this money must still be collected
 function MostOwed({ from, canOpen }) {
     const { t } = useLanguage();
 
     return (
-        <Section title={t.today.mostOwed}>
+        <Section title={t.today.mostOwed} className="self-start rounded-panel bg-panel px-4.5 pt-1.5 pb-3 [&_ul]:[--color-panel:var(--color-page)]">
             <Loaded from={from}>
                 {({ customers }) => {
                     const owing = customers.filter(({ currentBalance }) => currentBalance > 0);

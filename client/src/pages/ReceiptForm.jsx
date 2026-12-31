@@ -14,6 +14,7 @@ import { Sentence } from "../components/Sentence.jsx";
 import { Sum } from "../components/Sum.jsx";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { request } from "../lib/api.js";
+import { extraClass } from "../lib/box.js";
 import { useData, useGrains, useSave } from "../lib/data.js";
 import { moveOnEnter, needAmount, needChoice, useLeave } from "../lib/forms.js";
 import { amount, dayOf, money, name, parseAmount, quantity, rate, rateMoney, today } from "../lib/format.js";
@@ -100,7 +101,7 @@ function Preview({ control, grains, onCommission }) {
     );
 }
 
-function Form({ id, saved, grains }) {
+function Form({ id, saved, grains, isAsked: isTypeAsked }) {
     const { t } = useLanguage();
     const { register, control, handleSubmit, setValue, setFocus, getValues, formState: { errors, isDirty, dirtyFields } } = useForm({ defaultValues: saved });
     const items = useFieldArray({ control, name: "items" });
@@ -177,7 +178,7 @@ function Form({ id, saved, grains }) {
                 <>
                     <div aria-live="polite" aria-atomic="false"><Preview control={control} grains={grains} onCommission={openCommission} /></div>
                     <div className="mt-5">
-                        <Problem error={saving.error} />
+                        <Problem error={saving.error} isMissing={Object.keys(errors).length > 0} />
                         <Actions isStacked>
                             <Button look="second" busy={saving.isPending} onClick={save(false)} className="computer:bg-page">{t.receipt.later}</Button>
                             <Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : t.receipt.save}</Button>
@@ -185,7 +186,7 @@ function Form({ id, saved, grains }) {
                     </div>
                 </>
             }>
-                <Choice label={t.receipt.whatHappened} options={[{ value: "INWARD", text: t.receipt.weBought }, { value: "OUTWARD", text: t.receipt.weSold }]} {...register("movementType")} />
+                {isTypeAsked && <Choice label={t.receipt.buyOrSell} options={[{ value: "INWARD", text: t.receipt.buy }, { value: "OUTWARD", text: t.receipt.sell }]} {...register("movementType")} />}
                 <Controller name="customer" control={control} rules={needChoice} render={({ field }) => (
                     <CustomerPicker ref={field.ref} label={isBuy ? t.receipt.whoFrom : t.receipt.whoTo} value={field.value} onChange={field.onChange} error={words(errors.customer)} />
                 )} />
@@ -241,10 +242,10 @@ function Form({ id, saved, grains }) {
                     </div>
                 )}
 
-                <div className="mb-6 flex flex-wrap gap-x-7">
-                    <TextButton onClick={() => items.append(newItem())}>{t.receipt.addGrain}</TextButton>
-                    <TextButton onClick={() => charges.append({ chargeType: "LABOUR", amount: "", borneBy: "CUSTOMER", label: "" })}>{t.receipt.addCharge}</TextButton>
-                    {!isMoreOpen && <TextButton onClick={() => setIsMoreOpen(true)}>{t.receipt.more}</TextButton>}
+                <div className="mb-6 flex flex-wrap gap-2.5">
+                    <TextButton className={extraClass} onClick={() => items.append(newItem())}>{t.receipt.addGrain}</TextButton>
+                    <TextButton className={extraClass} onClick={() => charges.append({ chargeType: "LABOUR", amount: "", borneBy: "CUSTOMER", label: "" })}>{t.receipt.addCharge}</TextButton>
+                    {!isMoreOpen && <TextButton className={extraClass} onClick={() => setIsMoreOpen(true)}>{t.receipt.more}</TextButton>}
                 </div>
             </TwoParts>
         </form>
@@ -261,19 +262,21 @@ export default function ReceiptForm() {
     const customerId = id ? draft.data?.customer?._id : params.get("customer");
     const customer = useData(`/cust/getCustomerById/${customerId}`, undefined, { enabled: Boolean(customerId) && can(user, "CUSTOMER_VIEW"), refetchOnWindowFocus: false });
 
+    // The button that opened the form already said it, so it is not asked again
+    const type = { buy: t.receipt.buy, sell: t.receipt.sell }[params.get("type")];
     const loading = <LoadingBoxes count={4} />;
     const isWaiting = customer.isLoading || (id && draft.isFetching && !draft.isFetchedAfterMount);
 
     return (
         <>
-            <Title back={id ? `/receipts/${id}` : "/receipts"}>{id ? t.receipt.edit : t.receipt.new}</Title>
+            <Title back={id ? `/receipts/${id}` : "/receipts"}>{id ? t.receipt.edit : type ?? t.receipt.new}</Title>
             <Loaded from={id && !draft.data ? draft : grains} loading={loading}>
                 {() => {
                     if (isWaiting || !grains.data) return loading;
                     if (id && draft.data.status !== "DRAFT") return <Message level="h2" title={t.receipt.notDraft} />;
 
                     const person = customer.data ?? draft.data?.customer ?? null;
-                    return <Form key={id ?? "new"} id={id} grains={grains.data} saved={id ? fromDraft(draft.data, person) : emptyReceipt(params.get("type"), person)} />;
+                    return <Form key={id ?? "new"} id={id} isAsked={Boolean(id) || !type} grains={grains.data} saved={id ? fromDraft(draft.data, person) : emptyReceipt(params.get("type"), person)} />;
                 }}
             </Loaded>
         </>

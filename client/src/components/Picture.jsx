@@ -11,7 +11,7 @@ export function Picture({ src, alt }) {
 
     return (
         <a href={src} target="_blank" rel="noreferrer" className={`block aspect-[8/5] rounded-box ${state === "loading" ? "skeleton" : "bg-panel"}`}>
-            <img src={src} alt={alt} loading="lazy" onLoad={() => setState("ready")} onError={() => setState("broken")} className={`size-full rounded-box object-contain transition-opacity duration-200 ${state === "ready" ? "" : "opacity-0"}`} />
+            <img src={src} alt={alt} loading="lazy" decoding="async" onLoad={() => setState("ready")} onError={() => setState("broken")} className={`size-full rounded-box object-contain transition-opacity duration-200 ${state === "ready" ? "" : "opacity-0"}`} />
         </a>
     );
 }

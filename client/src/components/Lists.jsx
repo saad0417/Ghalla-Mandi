@@ -51,7 +51,7 @@ export const LoanRow = ({ loan, ofCustomer }) => {
             date={date(loan.loanDate)}
             title={ofCustomer ? loan.loanNumber : loan.customer?.name}
             note={loan.dueDate ? t.loan.dueOn(date(loan.dueDate)) : t.loan.noDue}
-            end={amount(loan.principalAmount)}
+            end={amount(loan.principalAmount + (loan.interestAmount ?? 0))}
             {...loanState(t, loan)}
         />
     );

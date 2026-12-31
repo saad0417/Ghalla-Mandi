@@ -166,7 +166,8 @@ const inventoryMovementSchema = new Schema({
 }, { timestamps: true })
 
 inventoryMovementSchema.index({ customer: 1, date: -1 })
-inventoryMovementSchema.index({ paymentStatus: 1 })
+inventoryMovementSchema.index({ status: 1, paymentStatus: 1, date: 1 })
+inventoryMovementSchema.index({ date: 1 })
 inventoryMovementSchema.index({ "items.product": 1 })
 inventoryMovementSchema.index({ createdAt: -1, _id: -1 })
 inventoryMovementSchema.index({ status: 1, date: 1 })
