@@ -39,7 +39,7 @@ export default function Activity() {
     const user = useOutletContext();
     const [params, setParams] = useSearchParams();
     const person = params.get("person") ?? "";
-    const list = useData("/activity/get-all-activities", { limit: 50, page: params.get("page"), user: person }, { isList: true, staleTime: 0 });
+    const list = useData("/activity/get-all-activities", { limit: 20, page: params.get("page"), user: person }, { isList: true, staleTime: 0 });
 
     return (
         <>
