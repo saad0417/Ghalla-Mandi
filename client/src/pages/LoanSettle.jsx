@@ -4,6 +4,7 @@ import { useOutletContext, useParams } from "react-router";
 import { toast } from "sonner";
 import { Button, ButtonLink } from "../components/Button.jsx";
 import { AmountField, Field } from "../components/Field.jsx";
+import { LeaveAsk } from "../components/LeaveAsk.jsx";
 import { Loaded, LoadingBoxes } from "../components/Loading.jsx";
 import { Message } from "../components/Message.jsx";
 import { Actions, Title, TwoParts } from "../components/Page.jsx";
@@ -37,7 +38,7 @@ function Form({ loan, receipts }) {
     const receiptAfter = (cents(receipt.amountRemaining) - cents(loanAmount) - cents(paidNow)) / 100;
     const problem = loanAfter < 0 ? t.loan.tooMuchLoan(money(loan.remainingAmount)) : receiptAfter < 0 ? t.loan.tooMuchReceipt(money(receipt.amountRemaining)) : "";
 
-    const leave = useLeave(isDirty);
+    const { leave, blocker } = useLeave(isDirty);
     const saving = useSave((values) => request(`/loan/settle-loan-from-crop/${loan._id}`, {
         method: "POST",
         headers: { "Idempotency-Key": key },
@@ -79,6 +80,7 @@ function Form({ loan, receipts }) {
                 <AmountField label={t.loan.settleAmount} error={errors.loanAmount && t.need[errors.loanAmount.message]} {...register("loanAmount", needAmount)} />
                 <Ways form={form} label={t.loan.payNow} canBeEmpty />
             </TwoParts>
+            <LeaveAsk blocker={blocker} />
         </form>
     );
 }

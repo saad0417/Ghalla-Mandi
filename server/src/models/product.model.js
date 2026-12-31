@@ -15,6 +15,11 @@ const productSchema = new Schema({
     kgPerUnit:{
         type: Number,
     },
+    // What the owner added to or took from the stock that the receipts give, in the product's own unit
+    stockAdjustment:{
+        type: Number,
+        default: 0
+    },
     isActive:{
         type: Boolean,
         default: true

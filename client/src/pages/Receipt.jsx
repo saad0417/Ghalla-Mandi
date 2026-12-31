@@ -14,7 +14,7 @@ import { request } from "../lib/api.js";
 import { useData, useSave } from "../lib/data.js";
 import { amount, money, name, rateMoney } from "../lib/format.js";
 import { can } from "../lib/menu.js";
-import { itemWords, receiptState } from "../lib/words.js";
+import { chargeWords, itemWords, receiptState } from "../lib/words.js";
 
 function Open({ receipt }) {
     const { t, date } = useLanguage();
@@ -31,7 +31,7 @@ function Open({ receipt }) {
     const parts = [
         ...items.map((item) => ({ label: itemWords(t, item), note: t.receipt.at(rateMoney(item.ratePerUnit)) + (item.qualityNote ? t.comma + item.qualityNote : ""), value: amount(item.lineTotal) })),
         ...(commissionAmount ? [{ label: t.receipt.commissionWords({ type: commissionType, value: amount(commissionValue) }), value: `${sign} ${amount(commissionAmount)}` }] : []),
-        ...charges.filter(({ borneBy }) => borneBy === "CUSTOMER").map((charge) => ({ label: charge.label || t.charge[charge.chargeType], value: `${sign} ${amount(charge.amount)}` }))
+        ...charges.filter(({ borneBy }) => borneBy === "CUSTOMER").map((charge) => ({ label: chargeWords(t, charge), value: `${sign} ${amount(charge.amount)}` }))
     ];
 
     const finishing = useSave(() => request(`/inv/post-movement/${_id}`, { method: "PATCH" }), { onSuccess: () => toast.success(t.saved) });
@@ -78,7 +78,7 @@ function Open({ receipt }) {
 
             <div className="mt-4">
                 <Facts isWords rows={[
-                    ...charges.filter(({ borneBy }) => borneBy === "AARTI").map((charge) => [t.receipt.ourCharge(charge.label || t.charge[charge.chargeType]), amount(charge.amount)]),
+                    ...charges.filter(({ borneBy }) => borneBy === "AARTI").map((charge) => [t.receipt.ourCharge(chargeWords(t, charge)), amount(charge.amount)]),
                     [t.receipt.truck, vehicleNumber && <bdi>{vehicleNumber}</bdi>],
                     [t.notes, notes && <bdi>{notes}</bdi>]
                 ]} />

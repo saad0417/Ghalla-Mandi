@@ -3,6 +3,7 @@ import {Customer} from '../models/customer.model.js';
 import {InventoryMovement} from '../models/inventoryMovement.model.js';
 import {Loan} from '../models/loan.model.js';
 import {Payment} from '../models/payment.model.js';
+import {Product} from '../models/product.model.js';
 import {asyncHandler} from '../utils/asyncHandler.js';
 import {ApiError} from '../utils/ApiError.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
@@ -450,18 +451,28 @@ const getStockSummary = asyncHandler(async (req, res) => {
         stock.set(key, total)
     }
 
+    // What the owner set by hand, also for a product without receipts
+    for(const {_id, productName, unitOfMeasurement, stockAdjustment} of await Product.find({stockAdjustment: {$nin: [0, null]}}).lean())
+    {
+        const key = `${_id}-${unitOfMeasurement}`
+        const total = stock.get(key) || {product: _id, productName, unitOfMeasurement, purchased: 0, cost: 0, sold: 0}
+
+        stock.set(key, {...total, byHand: stockAdjustment})
+    }
+
     const round = (quantity) => Math.round(quantity * 1000) / 1000
 
     // What is left is valued at the average price that was paid for it
-    const products = [...stock.values()].map(({purchased, cost, sold, ...product}) => {
+    const products = [...stock.values()].map(({purchased, cost, sold, byHand = 0, ...product}) => {
 
         const averageRate = purchased > 0 ? cost / purchased : 0
-        const quantityInStock = round(purchased - sold)
+        const quantityInStock = round(purchased - sold + byHand)
 
         return {
             ...product,
             quantityPurchased: round(purchased),
             quantitySold: round(sold),
+            quantityByHand: byHand,
             quantityInStock,
             averageRate: Math.round(averageRate * 100) / 100,
             stockValue: Math.round(quantityInStock * averageRate * 100) / 100

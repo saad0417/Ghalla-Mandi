@@ -431,3 +431,51 @@ test("the overview adds up days, weeks and months in Pakistan time", async () =>
     await expectStatus(setCheque(payment, "BOUNCED"), 200);
     assert.equal((await added("month", isMonth)).moneyIn, 100);
 });
+
+test("bags are counted, and each has a price", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const bags = (details) => ({ charges: [{ chargeType: "BARDANA", borneBy: "CUSTOMER", ...details }] });
+
+    // 10 x 100 = 1000, minus 20 bags of 45.50. The backend counts it itself.
+    const receipt = await postReceipt(call, "INWARD", customer, product, 10, 100, bags({ quantity: 20, ratePerUnit: 45.5, amount: 1 }));
+    assert.deepEqual([receipt.charges[0].quantity, receipt.charges[0].ratePerUnit, receipt.charges[0].amount, receipt.netAmount], [20, 45.5, 910, 90]);
+    await expectBalance(call, customer, -90);
+
+    const body = { customer: customer._id, movementType: "INWARD", items: [{ product: product._id, quantity: 1, ratePerUnit: 100 }], commissionType: "PERCENTAGE", commissionValue: 0 };
+    for (const wrong of [{ quantity: 20 }, { quantity: 0, ratePerUnit: 5 }, { quantity: 2, ratePerUnit: -5 }, { quantity: "2", ratePerUnit: 5 }]) {
+        await expectStatus(call("POST", "/inv/create-movement", { ...body, ...bags({ ...wrong, amount: 10 }) }), 400);
+    }
+});
+
+test("only the owner sets the stock, and receipts are counted on top of it", async () => {
+    const [customer, product] = [await createCustomer(admin), await createProduct()];
+    const setStock = (quantity, by = call) => by("PATCH", `/product/set-stock/${product._id}`, { quantity });
+    const inStock = async () => (await expectStatus(call("GET", "/report/get-stock-summary"), 200)).find((row) => row.product === String(product._id));
+    const sell = async (quantity) => call("PATCH", `/inv/post-movement/${(await createReceipt(call, "OUTWARD", customer, product, 1, 10, { items: [{ product: product._id, unitOfMeasurement: "KG", quantity, ratePerUnit: 1 }] }))._id}`);
+
+    const manager = await createUser("MANAGER", ["PRODUCT_MANAGE", "MOVEMENT_MANAGE", "REPORT_VIEW"]);
+    await expectStatus(setStock(5, manager.call), 403);
+    // Not through the other requests either
+    await expectStatus(manager.call("PATCH", `/product/update-product/${product._id}`, { stockAdjustment: 500 }), 200);
+    assert.equal(await inStock(), undefined);
+    for (const wrong of [-1, "5", null, undefined]) await expectStatus(setStock(wrong), 400);
+
+    // 5 maund are 200 kg
+    await expectStatus(setStock(5), 200);
+    assert.equal((await inStock()).quantityInStock, 5);
+    await expectStatus(manager.call("PATCH", `/product/update-product/${product._id}`, { unitOfMeasurement: "TON" }), 409);
+    await expectStatus(manager.call("DELETE", `/product/delete-product/${product._id}`), 409);
+    await expectStatus(sell(201), 400);
+    await expectStatus(sell(80), 200);
+    assert.equal((await inStock()).quantityInStock, 3);
+
+    // Set again: it is what there is now, not added to it
+    await postReceipt(call, "INWARD", customer, product, 10, 100);
+    await expectStatus(setStock(4), 200);
+    const { quantityInStock, quantityPurchased, quantitySold, quantityByHand, stockValue } = await inStock();
+    assert.deepEqual([quantityInStock, quantityPurchased, quantitySold, quantityByHand, stockValue], [4, 10, 2, -4, 400]);
+
+    // The owner and a sale at the same moment: never below zero
+    await Promise.all([setStock(1), sell(160)]);
+    assert.ok((await inStock()).quantityInStock >= 0);
+});

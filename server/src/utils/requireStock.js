@@ -6,6 +6,34 @@ import { canConvert, convertQuantity } from "./units.js";
 // Quantities are compared up to 3 decimal places
 const round = (quantity) => Math.round(quantity * 1000) / 1000;
 
+// What the posted receipts leave of a product, counted in this unit
+export const countReceipts = async (product, unitOfMeasurement, session) => {
+
+    const stock = await InventoryMovement.aggregate([
+        { $match: { status: "POSTED", "items.product": product } },
+        { $unwind: "$items" },
+        { $match: { "items.product": product } },
+        {
+            $group: {
+                _id: "$items.unitOfMeasurement",
+                quantity: {
+                    $sum: {
+                        $cond: [
+                            { $eq: ["$movementType", "INWARD"] },
+                            "$items.quantity",
+                            { $multiply: ["$items.quantity", -1] }
+                        ]
+                    }
+                }
+            }
+        }
+    ]).session(session);
+
+    return stock
+        .filter(({ _id }) => canConvert(_id, unitOfMeasurement))
+        .reduce((total, { _id, quantity }) => total + convertQuantity(quantity, _id, unitOfMeasurement), 0);
+};
+
 // Fails if these items would take the stock below zero. Must run inside a transaction.
 export const requireStock = async (items, session) => {
 
@@ -22,31 +50,14 @@ export const requireStock = async (items, session) => {
     for (const { product, productName, unitOfMeasurement, quantity } of needed) {
 
         // Changing the product makes a second sale of it wait, so both cannot take the same stock
-        await Product.updateOne({ _id: product }, { $currentDate: { updatedAt: true } }, { session, timestamps: false });
+        const saved = await Product.findOneAndUpdate({ _id: product }, { $currentDate: { updatedAt: true } }, { session, timestamps: false });
 
-        const stock = await InventoryMovement.aggregate([
-            { $match: { status: "POSTED", "items.product": product } },
-            { $unwind: "$items" },
-            { $match: { "items.product": product } },
-            {
-                $group: {
-                    _id: "$items.unitOfMeasurement",
-                    quantity: {
-                        $sum: {
-                            $cond: [
-                                { $eq: ["$movementType", "INWARD"] },
-                                "$items.quantity",
-                                { $multiply: ["$items.quantity", -1] }
-                            ]
-                        }
-                    }
-                }
-            }
-        ]).session(session);
+        // The owner may have set the stock by hand
+        const byHand = saved?.stockAdjustment && canConvert(saved.unitOfMeasurement, unitOfMeasurement)
+            ? convertQuantity(saved.stockAdjustment, saved.unitOfMeasurement, unitOfMeasurement)
+            : 0;
 
-        const available = round(stock
-            .filter(({ _id }) => canConvert(_id, unitOfMeasurement))
-            .reduce((total, { _id, quantity }) => total + convertQuantity(quantity, _id, unitOfMeasurement), 0));
+        const available = round(await countReceipts(product, unitOfMeasurement, session) + byHand);
 
         if (round(quantity) > available) {
             throw new ApiError(400, `Not enough stock of ${productName}! Available: ${available} ${unitOfMeasurement}, needed: ${round(quantity)}`);

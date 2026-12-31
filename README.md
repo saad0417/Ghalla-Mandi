@@ -107,7 +107,7 @@ Every address starts with `/api/v1`. All of them need a sign-in, except login an
 | `/auth` | Login, logout, refresh token, change password |
 | `/user` | Add, edit and deactivate staff |
 | `/cust` | Customers, their images and search |
-| `/product` | Crops and their units |
+| `/product` | Crops, their units, and setting the stock by hand (owner only) |
 | `/bank` | Banks |
 | `/inv` | Stock movements: create, edit, post and cancel |
 | `/account` | Accounts and opening balances |

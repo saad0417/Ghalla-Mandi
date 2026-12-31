@@ -5,6 +5,7 @@ import { Loan } from '../models/loan.model.js'
 import {asyncHandler} from '../utils/asyncHandler.js'
 import {ApiError} from '../utils/ApiError.js'
 import {ApiResponse} from '../utils/ApiResponse.js'
+import {countReceipts} from '../utils/requireStock.js'
 import {getPageAndLimit, isText} from '../utils/validate.js'
 
 const createProduct = asyncHandler(async (req, res) => {
@@ -134,6 +135,12 @@ const updateProduct = asyncHandler(async(req, res) => {
 
     const {productName, unitOfMeasurement, kgPerUnit, isActive} = req.body
 
+    // Another unit would change how much the quantity set by the owner is
+    if(unitOfMeasurement !== undefined && await Product.exists({_id: productId, unitOfMeasurement: {$ne: unitOfMeasurement}, stockAdjustment: {$nin: [0, null]}}))
+    {
+        throw new ApiError(409, "The unit of a product with stock cannot be changed!")
+    }
+
     const productDetails = {}
 
     if(productName !== undefined) productDetails.productName = productName
@@ -227,6 +234,11 @@ const deleteProduct = asyncHandler(async (req, res) => {
         throw new ApiError(409, "This product is used in receipts or loans, deactivate it instead!")
     }
 
+    if(await Product.exists({_id: productId, stockAdjustment: {$nin: [0, null]}}))
+    {
+        throw new ApiError(409, "This product has stock, deactivate it instead!")
+    }
+
     const deleteProduct = await Product.findByIdAndDelete(productId)
 
     if(!deleteProduct)
@@ -245,4 +257,46 @@ const deleteProduct = asyncHandler(async (req, res) => {
     )
 })
 
-export {createProduct, getAllProducts, getProductById, updateProduct, deactivateProduct, deleteProduct}
+// Only the owner says how much there is. Receipts are counted on top of it.
+const setStock = asyncHandler(async (req, res) => {
+
+    if(req.user.role !== "SUPER_ADMIN") throw new ApiError(403, "Only a SUPER_ADMIN can do this!")
+
+    const {productId} = req.params
+    const {quantity} = req.body
+
+    if(!isValidObjectId(productId))
+    {
+        throw new ApiError(400, "Invalid Product Id!")
+    }
+
+    if(!Number.isFinite(quantity) || quantity < 0)
+    {
+        throw new ApiError(400, "Stock quantity must be zero or more!")
+    }
+
+    const product = await mongoose.connection.transaction(async (session) => {
+
+        const product = await Product.findById(productId).session(session)
+
+        if(!product) throw new ApiError(404, "No Product Found!")
+
+        const fromReceipts = await countReceipts(product._id, product.unitOfMeasurement, session)
+        const stockAdjustment = Math.round((quantity - fromReceipts) * 1000) / 1000
+
+        // Always written, so a sale at the same moment has to wait
+        return Product.findByIdAndUpdate(productId, {$set: {stockAdjustment}}, {new: true, session})
+    })
+
+    return res
+    .status(200)
+    .json(
+        new ApiResponse(
+            200,
+            product,
+            "Stock Set Successfully!"
+        )
+    )
+})
+
+export {createProduct, getAllProducts, getProductById, setStock, updateProduct, deactivateProduct, deleteProduct}

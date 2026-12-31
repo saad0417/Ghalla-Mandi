@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button, TextButton } from "../components/Button.jsx";
 import { CustomerPicker } from "../components/CustomerPicker.jsx";
 import { AmountField, Choice, Field } from "../components/Field.jsx";
+import { LeaveAsk } from "../components/LeaveAsk.jsx";
 import { LoadingBoxes } from "../components/Loading.jsx";
 import { Actions, Title, TwoParts } from "../components/Page.jsx";
 import { Problem } from "../components/Problem.jsx";
@@ -37,7 +38,7 @@ function Form({ customer: first }) {
     const balance = customer && Math.round((customer.currentBalance + toReturn) * 100) / 100;
     const words = (error) => error && t.need[error.message];
 
-    const leave = useLeave(isDirty);
+    const { leave, blocker } = useLeave(isDirty);
     const saving = useSave((values) => request("/loan/create-loan", {
         method: "POST",
         headers: { "Idempotency-Key": key },
@@ -107,6 +108,7 @@ function Form({ customer: first }) {
                     </div>
                 ) : <TextButton className={`mb-6 ${extraClass}`} onClick={() => setIsMoreOpen(true)}>{t.loan.more}</TextButton>}
             </TwoParts>
+            <LeaveAsk blocker={blocker} />
         </form>
     );
 }

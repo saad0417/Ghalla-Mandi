@@ -224,7 +224,16 @@ export const prepareMovement = async (data) => {
             throw new ApiError(400, "Invalid Charge Type!");
         }
 
-        if (!Number.isFinite(charge.amount) || charge.amount <= 0) {
+        const { quantity, ratePerUnit } = charge;
+        const isCounted = quantity !== undefined || ratePerUnit !== undefined;
+
+        if (isCounted && ![quantity, ratePerUnit].every((value) => Number.isFinite(value) && value > 0)) {
+            throw new ApiError(400, "Charge Quantity and Rate must be greater than zero!");
+        }
+
+        const chargeAmount = isCounted ? quantity * ratePerUnit : charge.amount;
+
+        if (!Number.isFinite(chargeAmount) || chargeAmount <= 0) {
             throw new ApiError(400, "Charge Amount must be greater than zero!");
         }
 
@@ -237,7 +246,7 @@ export const prepareMovement = async (data) => {
             throw new ApiError(400, "Invalid Charge Label!");
         }
 
-        const amount = roundMoney(charge.amount);
+        const amount = roundMoney(chargeAmount);
 
         if (!Number.isFinite(amount) || amount <= 0) {
             throw new ApiError(400, "Invalid Charge Amount!");
@@ -246,6 +255,7 @@ export const prepareMovement = async (data) => {
         result.charges.push({
             chargeType: charge.chargeType,
             label: charge.label?.trim(),
+            ...(isCounted && { quantity, ratePerUnit }),
             amount,
             borneBy: charge.borneBy
         });

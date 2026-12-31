@@ -6,6 +6,7 @@ import { Button, TextButton } from "../components/Button.jsx";
 import { CustomerPicker } from "../components/CustomerPicker.jsx";
 import { AmountField, Choice, Field } from "../components/Field.jsx";
 import { GrainField } from "../components/GrainField.jsx";
+import { LeaveAsk } from "../components/LeaveAsk.jsx";
 import { Loaded, LoadingBoxes } from "../components/Loading.jsx";
 import { Message } from "../components/Message.jsx";
 import { Actions, Title, TwoParts } from "../components/Page.jsx";
@@ -21,7 +22,7 @@ import { amount, dayOf, money, name, parseAmount, quantity, rate, rateMoney, tod
 import { can } from "../lib/menu.js";
 import { calculateReceipt } from "../lib/receipt.js";
 import { convertRate, unitsFor } from "../lib/units.js";
-import { afterWords, itemWords } from "../lib/words.js";
+import { afterWords, chargeWords, itemWords } from "../lib/words.js";
 
 const chargeTypes = ["LABOUR", "BARDANA", "TOLAI", "MARKET_FEE", "TRANSPORT", "OTHER"];
 const commissionTypes = ["PERCENTAGE", "FIXED_PER_UNIT", "FIXED_PER_RECEIPT"];
@@ -38,11 +39,20 @@ const fromDraft = (draft, customer) => ({
     items: draft.items.map((item) => ({ product: item.product, unitOfMeasurement: item.unitOfMeasurement, quantity: quantity(item.quantity), ratePerUnit: rate(item.ratePerUnit), qualityNote: item.qualityNote })),
     commissionType: draft.commissionType,
     commissionValue: quantity(draft.commissionValue),
-    charges: draft.charges.map((charge) => ({ ...charge, amount: amount(charge.amount), label: charge.label ?? "" })),
+    // An older draft has only the amount of its bags, so that is the price of one
+    charges: draft.charges.map((charge) => ({ ...charge, amount: amount(charge.amount), quantity: quantity(charge.quantity ?? 1), ratePerUnit: rate(charge.ratePerUnit ?? charge.amount), label: charge.label ?? "" })),
     date: dayOf(draft.date),
     vehicleNumber: draft.vehicleNumber ?? "",
     notes: draft.notes ?? ""
 });
+
+// Bags are counted and have a price each. The other charges are one amount.
+const isBags = (charge) => charge?.chargeType === "BARDANA";
+const toAmount = (charge) => {
+    if (!isBags(charge)) return { amount: parseAmount(charge.amount) };
+    const [count, price] = [parseAmount(charge.quantity), parseAmount(charge.ratePerUnit)];
+    return { quantity: count, ratePerUnit: price, amount: Math.round(count * price * 100) / 100 };
+};
 
 // Numbers for the preview and for the backend
 const toReceipt = ({ customer, items, commissionValue, charges, ...rest }) => ({
@@ -50,7 +60,7 @@ const toReceipt = ({ customer, items, commissionValue, charges, ...rest }) => ({
     customer: customer?._id,
     items: items.map((item) => ({ ...item, quantity: parseAmount(item.quantity), ratePerUnit: parseAmount(item.ratePerUnit) })),
     commissionValue: parseAmount(commissionValue),
-    charges: charges.map(({ chargeType, borneBy, label, ...charge }) => ({ chargeType, borneBy, amount: parseAmount(charge.amount), ...(label && { label }) }))
+    charges: charges.map(({ chargeType, borneBy, label, ...charge }) => ({ chargeType, borneBy, ...toAmount({ chargeType, ...charge }), ...(label && { label }) }))
 });
 
 // Redrawn while typing. The boxes are not.
@@ -89,7 +99,7 @@ function Preview({ control, grains, onCommission }) {
                         end: <button type="button" onClick={onCommission} className="ms-2 min-h-11 font-semibold text-blue hover:underline">{t.change}</button>,
                         value: `${sign} ${amount(commissionAmount)}`
                     },
-                    ...receipt.charges.filter(({ borneBy, amount: charge }) => borneBy === "CUSTOMER" && charge > 0).map((charge) => ({ label: charge.label || t.charge[charge.chargeType], value: `${sign} ${amount(charge.amount)}` }))
+                    ...receipt.charges.filter(({ borneBy, amount: charge }) => borneBy === "CUSTOMER" && charge > 0).map((charge) => ({ label: chargeWords(t, charge), value: `${sign} ${amount(charge.amount)}` }))
                 ]}
                 total={isBuy ? t.receipt.youPay : t.receipt.theyPay}
                 value={money(netAmount)}
@@ -122,7 +132,7 @@ function Form({ id, saved, grains, isAsked: isTypeAsked }) {
         setValue("commissionValue", quantity(lastReceipt.commissionValue));
     }, [id, lastReceipt, dirtyFields, setValue]);
 
-    const leave = useLeave(isDirty);
+    const { leave, blocker } = useLeave(isDirty);
     const saving = useSave(async ({ values, isFinal }) => {
         const body = toReceipt(values);
         const receipt = await (id
@@ -221,10 +231,17 @@ function Form({ id, saved, grains, isAsked: isTypeAsked }) {
                 {charges.fields.map(({ id: key }, index) => (
                     <div key={key} className="border-t border-line pt-5">
                         <div className="grid grid-cols-2 gap-x-4">
-                            <Field as="select" label={t.receipt.whichCharge} {...register(`charges.${index}.chargeType`)}>
-                                {chargeTypes.map((kind) => <option key={kind} value={kind}>{t.charge[kind]}</option>)}
-                            </Field>
-                            <AmountField label={t.howMuch} error={words(errors.charges?.[index]?.amount)} {...register(`charges.${index}.amount`, needAmount)} />
+                            <div className={isBags(writtenCharges[index]) ? "col-span-2" : ""}>
+                                <Field as="select" label={t.receipt.whichCharge} {...register(`charges.${index}.chargeType`)}>
+                                    {chargeTypes.map((kind) => <option key={kind} value={kind}>{t.charge[kind]}</option>)}
+                                </Field>
+                            </div>
+                            {isBags(writtenCharges[index]) ? (
+                                <>
+                                    <AmountField key="count" decimals={0} label={t.receipt.howManyBags} error={words(errors.charges?.[index]?.quantity)} {...register(`charges.${index}.quantity`, needAmount)} />
+                                    <AmountField key="price" label={t.receipt.bagRate} error={words(errors.charges?.[index]?.ratePerUnit)} {...register(`charges.${index}.ratePerUnit`, needAmount)} />
+                                </>
+                            ) : <AmountField key="amount" label={t.howMuch} error={words(errors.charges?.[index]?.amount)} {...register(`charges.${index}.amount`, needAmount)} />}
                         </div>
                         {writtenCharges[index]?.chargeType === "OTHER" && <Field label={t.receipt.chargeName} hint={t.optional} autoComplete="off" {...register(`charges.${index}.label`)} />}
                         <Choice label={t.receipt.whoPaysCharge} options={[{ value: "CUSTOMER", text: t.receipt.customerPays }, { value: "AARTI", text: t.receipt.wePayCharge }]} {...register(`charges.${index}.borneBy`)} />
@@ -244,10 +261,11 @@ function Form({ id, saved, grains, isAsked: isTypeAsked }) {
 
                 <div className="mb-6 flex flex-wrap gap-2.5">
                     <TextButton className={extraClass} onClick={() => items.append(newItem())}>{t.receipt.addGrain}</TextButton>
-                    <TextButton className={extraClass} onClick={() => charges.append({ chargeType: "LABOUR", amount: "", borneBy: "CUSTOMER", label: "" })}>{t.receipt.addCharge}</TextButton>
+                    <TextButton className={extraClass} onClick={() => charges.append({ chargeType: "LABOUR", amount: "", quantity: "", ratePerUnit: "", borneBy: "CUSTOMER", label: "" })}>{t.receipt.addCharge}</TextButton>
                     {!isMoreOpen && <TextButton className={extraClass} onClick={() => setIsMoreOpen(true)}>{t.receipt.more}</TextButton>}
                 </div>
             </TwoParts>
+            <LeaveAsk blocker={blocker} />
         </form>
     );
 }

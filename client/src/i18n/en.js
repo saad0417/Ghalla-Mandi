@@ -48,7 +48,7 @@ export default {
         what: "What", grain: "Grain", moved: "Bought and sold", inStock: "In stock", worth: "Worth (Rs)", isPaid: "Paid?", how: "How", due: "Return by", isRepaid: "Paid back?", happened: "What happened", after: "Balance after"
     },
     filterHint: "Nothing fits what you chose above. Choose something else to see more.",
-    leave: "You have not saved yet. Leave and lose what you wrote?",
+    leave: { title: "Leave without saving?", text: "What you wrote here will be lost.", stay: "Stay here", go: "Leave" },
     unit: units,
     unitWeight: { ...units, MAUND: "maund (40\u00a0kg)", QUINTAL: "quintal (100\u00a0kg)", TON: "ton (1,000\u00a0kg)" },
     oneUnit,
@@ -116,7 +116,7 @@ export default {
         customerOff: "This customer is turned off. Turn the customer on first.",
         grainOff: "This grain is turned off. Turn it on in Stock, or choose another.",
         bankOff: "This bank is turned off. Choose another.",
-        grainUsed: "This grain is on receipts, so it cannot be removed. Turn it off instead.",
+        grainUsed: "This grain is on receipts or in stock, so it cannot be removed. Turn it off instead.",
         bankUsed: "This bank is used on cheques or payments, so it cannot be removed. Turn it off instead.",
         personUsed: "This person has saved records, so they cannot be removed. Turn them off instead.",
         sameGrain: "This grain with this unit is already in the list.",
@@ -154,15 +154,15 @@ export default {
         sending: "Sending the picture"
     },
     balance: {
-        theyOwe: (amount) => `owes you ${amount}`,
-        youOwe: (amount) => `you owe ${amount}`,
-        owesYou: "owes you",
-        youOweThem: "you owe",
+        theyOwe: (amount) => `you will get ${amount}`,
+        youOwe: (amount) => `you will give ${amount}`,
+        owesYou: "you will get",
+        youOweThem: "you will give",
         clear: "all clear"
     },
     customerType: { SELLER: "Sells to us", BUYER: "Buys from us", BOTH: "Both" },
     relation: { FATHER: "Father", BROTHER: "Brother", UNCLE: "Uncle", FRIEND: "Friend", BUSINESS_PARTNER: "Business partner", OTHER: "Other" },
-    opening: { NOBODY: "Nothing", THEY: "They owe us", WE: "We owe them" },
+    opening: { NOBODY: "Nothing", THEY: "We will get money", WE: "We will give money" },
     securityStatus: { HELD: "We have it", RETURNED: "Given back", DEPOSITED: "Put in the bank", CLEARED: "The bank paid it", BOUNCED: "Bounced" },
     customerTabs: { ledger: "Ledger", receipts: "Receipts", payments: "Payments", loans: "Loans", details: "Details" },
     customers: {
@@ -192,7 +192,7 @@ export default {
         opening: "At the start",
         openingOn: ({ balance, day }) => `${balance} on ${day}`,
         limit: "Credit limit",
-        limitAsk: "Credit limit: the most they can owe you",
+        limitAsk: "Credit limit: the most they can leave unpaid",
         limitHint: "The app stops a sale that goes over this.",
         guarantor: "Guarantor",
         guarantorAsk: "Who is their guarantor?",
@@ -244,7 +244,7 @@ export default {
         before: ({ day, balance }) => `Before ${day}: ${balance}`,
         start: (balance) => `At the start: ${balance}`,
         none: "Nothing happened in these days",
-        signs: "+ means they owe you more. − means they owe you less."
+        signs: "+ means you will get more. − means you will get less."
     },
     entry: {
         OPENING_BALANCE: "Old balance",
@@ -265,7 +265,7 @@ export default {
         name: "Name of the grain",
         withUnit: ({ name, unit }) => `${name}, ${unit}`,
         unit: "How is it counted?",
-        unitStays: "It is already on receipts, so this stays.",
+        unitStays: "It is already on receipts or in stock, so this stays.",
         add: "Add a grain",
         edit: "Change grain",
         none: "No grains yet",
@@ -281,6 +281,11 @@ export default {
         averageRate: "Average price you paid",
         rateFor: ({ rate, unit }) => `${rate} for one ${oneUnit[unit]}`,
         noneLeft: "None left",
+        noPrice: "No price yet",
+        byHand: "Changed by hand",
+        setAsk: (unit) => `How many ${unit} do you have now?`,
+        setHint: "Receipts after this are counted from here.",
+        setSave: "Save quantity",
         turnOffAsk: (name) => `Turn off ${name}?`,
         turnOffText: "It will not show in new receipts. Old receipts and stock stay.",
         turnOnAsk: (name) => `Turn on ${name}?`,
@@ -288,8 +293,8 @@ export default {
         removeText: "It has no receipts, so nothing else changes. This cannot be taken back."
     },
     after: {
-        theyOwe: ({ name, amount }) => `After this ${name} owes you ${amount}.`,
-        youOwe: ({ name, amount }) => `After this you owe ${name} ${amount}.`,
+        theyOwe: ({ name, amount }) => `After this you will get ${amount} from ${name}.`,
+        youOwe: ({ name, amount }) => `After this you will give ${amount} to ${name}.`,
         clear: ({ name }) => `After this you and ${name} are all clear.`
     },
     ticket: {
@@ -357,6 +362,9 @@ export default {
         commissionMoney: "Commission (rupees)",
         whichCharge: "Which charge?",
         chargeName: "What is it for?",
+        howManyBags: "How many bags?",
+        bagRate: "Price of one bag",
+        bags: ({ charge, count, rate }) => `${charge}, ${count} at ${rate}`,
         whoPaysCharge: "Who pays this charge?",
         customerPays: "The customer",
         wePayCharge: "We do",
@@ -502,16 +510,16 @@ export default {
         isClosed: "This loan is fully paid back."
     },
     today: {
-        theyOwe: "Customers owe you",
-        youOwe: "You owe customers",
+        theyOwe: "You will get",
+        youOwe: "You will give",
         see: (count) => (count === 1 ? "See it" : "See them"),
         cheques: (count) => (count === 1 ? "1 cheque is waiting" : `${count} cheques are waiting`),
         unfinished: (count) => (count === 1 ? "1 receipt is not finished" : `${count} receipts are not finished`),
         receipts: "Today's receipts",
         noReceipts: "No receipts today yet",
         noReceiptsHint: "Press \"Buy grain\" or \"Sell grain\" to write the first one.",
-        mostOwed: "Who owes you the most",
-        nobodyOwes: "Nobody owes you money.",
+        mostOwed: "Who has to pay you the most",
+        nobodyOwes: "Nobody has to pay you.",
         allBalances: "See all balances",
         allReceipts: (count) => `See all ${count} receipts of today`,
         welcome: "Start with your first customer",
@@ -579,7 +587,7 @@ export default {
         },
         kind: {
             ASSET: "What the shop has",
-            LIABILITY: "What the shop owes",
+            LIABILITY: "What the shop has to pay",
             EQUITY: "The owner's own money",
             INCOME: "What the shop earns",
             EXPENSE: "What the shop spends"
@@ -591,7 +599,7 @@ export default {
             INCOME: "For example commission.",
             EXPENSE: "For example rent, electricity or wages."
         },
-        balance: { ASSET: "In it now", LIABILITY: "Owed now", EQUITY: "Put in until now", INCOME: "Earned until now", EXPENSE: "Spent until now" },
+        balance: { ASSET: "In it now", LIABILITY: "To pay now", EQUITY: "Put in until now", INCOME: "Earned until now", EXPENSE: "Spent until now" },
         source: { OPENING_BALANCE: "Starting balance", INVENTORY_MOVEMENT: "Receipt", PAYMENT: "Payment", REVERSAL: "Taken back" },
         moved: ({ from, to }) => `From ${from} to ${to}`,
         someAccount: "an account",
@@ -703,8 +711,8 @@ export default {
         sample: "Sample",
         who: "Name",
         total: "Total, in rupees",
-        theyOwe: "Owes you",
-        youOwe: "You owe",
+        theyOwe: "You will get",
+        youOwe: "You will give",
         onPage: "On this page",
         inApp: "In the app",
         phone: "On your phone",

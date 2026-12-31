@@ -1,4 +1,4 @@
-import { money, name, quantity } from "./format.js";
+import { money, name, quantity, rateMoney } from "./format.js";
 
 // Positive balance means the customer owes the Aarti
 export const balanceWords = (t, balance) =>
@@ -6,6 +6,12 @@ export const balanceWords = (t, balance) =>
 
 export const itemWords = (t, { productName, quantity: count, unitOfMeasurement }) =>
     t.grainOf({ amount: t.amountOf({ quantity: quantity(count), unit: unitOfMeasurement }), grain: name(productName) });
+
+// "Bags (bardana), 20 at Rs 50"
+export const chargeWords = (t, { label, chargeType, quantity: count, ratePerUnit }) => {
+    const charge = label || t.charge[chargeType];
+    return count > 0 && ratePerUnit > 0 ? t.receipt.bags({ charge, count: quantity(count), rate: rateMoney(ratePerUnit) }) : charge;
+};
 
 // "Bought 120 maund of Wheat and 2 more"
 export const receiptWords = (t, { movementType, items }) => {

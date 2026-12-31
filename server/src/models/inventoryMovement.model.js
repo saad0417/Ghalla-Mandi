@@ -41,6 +41,12 @@ const movementChargeSchema = new Schema({
     label:{
         type: String
     },
+    quantity:{ // For bags: how many, and the price of one
+        type: Number
+    },
+    ratePerUnit:{
+        type: Number
+    },
     amount:{
         type: Number,
         required: true

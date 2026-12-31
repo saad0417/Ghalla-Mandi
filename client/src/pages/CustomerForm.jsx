@@ -6,6 +6,7 @@ import { BankField } from "../components/BankField.jsx";
 import { Button, TextButton } from "../components/Button.jsx";
 import { CustomerPicker } from "../components/CustomerPicker.jsx";
 import { AmountField, Choice, Field } from "../components/Field.jsx";
+import { LeaveAsk } from "../components/LeaveAsk.jsx";
 import { Loaded, LoadingBoxes } from "../components/Loading.jsx";
 import { Actions, Section, Title } from "../components/Page.jsx";
 import { PictureField } from "../components/Picture.jsx";
@@ -95,7 +96,7 @@ function Form({ id, saved, isFirst }) {
     const { register, control, handleSubmit, setValue, trigger, formState: { errors, isDirty } } = form;
     const phones = useFieldArray({ control, name: "phones" });
     const cheques = useFieldArray({ control, name: "cheques", keyName: "key" });
-    const leave = useLeave(isDirty);
+    const { leave, blocker } = useLeave(isDirty);
     const saving = useSave((values) => (id ? updateCustomer(id, values) : createCustomer(values)), {
         onSuccess: (customer) => {
             toast.success(t.saved);
@@ -264,6 +265,7 @@ function Form({ id, saved, isFirst }) {
                 {!id && step > 0 && <Button look="second" onClick={() => openStep(step - 1)}>{t.previous}</Button>}
                 <Button type="submit" busy={saving.isPending}>{saving.isPending ? t.saving : id ? t.saveChanges : isLast ? t.customers.save : t.next}</Button>
             </Actions>
+            <LeaveAsk blocker={blocker} />
         </form>
     );
 }

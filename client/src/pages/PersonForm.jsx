@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Ask } from "../components/Ask.jsx";
 import { Button } from "../components/Button.jsx";
 import { Choice, Field, Tick } from "../components/Field.jsx";
+import { LeaveAsk } from "../components/LeaveAsk.jsx";
 import { Loaded, LoadingBoxes } from "../components/Loading.jsx";
 import { Message } from "../components/Message.jsx";
 import { NewPassword } from "../components/NewPassword.jsx";
@@ -72,7 +73,7 @@ function Form({ person }) {
     const [role, permissions] = useWatch({ control, name: ["role", "permissions"] });
     const setPermissions = (list) => setValue("permissions", list, { shouldDirty: true });
 
-    const leave = useLeave(isDirty);
+    const { leave, blocker } = useLeave(isDirty);
     const goBack = () => leave("/settings", { replace: true });
 
     const saving = useSave(({ password, ...values }) => {
@@ -154,6 +155,7 @@ function Form({ person }) {
                     />
                 </div>
             )}
+            <LeaveAsk blocker={blocker} />
         </form>
     );
 }

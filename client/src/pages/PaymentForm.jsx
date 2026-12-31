@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button, TextButton } from "../components/Button.jsx";
 import { CustomerPicker } from "../components/CustomerPicker.jsx";
 import { Choice, Field } from "../components/Field.jsx";
+import { LeaveAsk } from "../components/LeaveAsk.jsx";
 import { Loaded, LoadingBoxes, LoadingRows } from "../components/Loading.jsx";
 import { Actions, Title, TwoParts } from "../components/Page.jsx";
 import { PickOpen } from "../components/PickOpen.jsx";
@@ -67,7 +68,7 @@ function Form({ start }) {
     const { parts, left } = shareAmount(total, open.filter(({ _id }) => picked.includes(_id)));
     const isMissing = open.length > 0 && !picked.length;
 
-    const leave = useLeave(isDirty);
+    const { leave, blocker } = useLeave(isDirty);
     const saving = useSave((values) => request("/payment/create-payment", {
         method: "POST",
         headers: { "Idempotency-Key": key },
@@ -160,6 +161,7 @@ function Form({ start }) {
                     </div>
                 ) : <TextButton className={`mb-6 ${extraClass}`} onClick={() => setIsMoreOpen(true)}>{t.payment.more}</TextButton>}
             </TwoParts>
+            <LeaveAsk blocker={blocker} />
         </form>
     );
 }

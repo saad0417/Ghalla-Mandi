@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { useBlocker, useNavigate } from "react-router";
-import { useLanguage } from "../i18n/useLanguage.js";
 import { parseAmount } from "./format.js";
 
 // Enter goes to the next box, like in the shop's old software. In the last box it goes to the save button.
@@ -37,13 +36,13 @@ export const toBreakdowns = (ways) => ways.map(({ method, amount, bank, chequeNu
     ...(method === "BANK_TRANSFER" && { transactionId })
 }));
 
-// Asks before a half-written form is lost. The returned function leaves without asking, after saving.
+// Asks before a half-written form is lost, with LeaveAsk. leave() goes without asking, after saving.
+// Closing the tab or loading the page again can only be asked by the browser itself.
 export const useLeave = (isChanged) => {
-    const { t } = useLanguage();
     const navigate = useNavigate();
     const isSaved = useRef(false);
 
-    useBlocker(() => isChanged && !isSaved.current && !window.confirm(t.leave));
+    const blocker = useBlocker(() => isChanged && !isSaved.current);
 
     useEffect(() => {
         if (!isChanged) return;
@@ -53,8 +52,10 @@ export const useLeave = (isChanged) => {
         return () => window.removeEventListener("beforeunload", stop);
     }, [isChanged]);
 
-    return (...to) => {
+    const leave = (...to) => {
         isSaved.current = true;
         navigate(...to);
     };
+
+    return { leave, blocker };
 };
