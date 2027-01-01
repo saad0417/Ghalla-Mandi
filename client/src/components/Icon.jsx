@@ -22,13 +22,39 @@ export function Icon({ of, className = "" }) {
     );
 }
 
-// Three lines that turn into a cross (the open menu of a phone) or an arrow (the open side bar)
+// Three lines that turn into a cross (the open menu of a phone)
 export function MenuSign({ shape }) {
     return (
         <svg viewBox="0 0 24 24" aria-hidden="true" data-shape={shape} className="menu-sign size-6 shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round] rtl:-scale-x-100">
             <path d="M4 6H20" />
             <path d="M4 12H20" />
             <path d="M4 18H20" />
+        </svg>
+    );
+}
+
+// The button of the side bar. Closed it is the ear of wheat of the logo, open it is an arrow back, and one grows out of
+// the other: the top leaves fold into the head of the arrow, the stem becomes its line and the other leaves go into it.
+export function LeafArrow() {
+    const leaf = "M0 0C0-6.8 3.7-11 10.1-11C10.1-4.2 5.5 0 0 0Z";
+
+    return (
+        <svg viewBox="0 0 48 48" aria-hidden="true" className="leaf-arrow shrink-0 overflow-visible fill-current stroke-current stroke-0 [stroke-linecap:round]">
+            <path className="leaf-stem" d="M22.6 37.6H25.4V46.6A1.4 1.4 0 0 1 22.6 46.6Z" />
+            <g transform="translate(24 38)"><path className="leaf-line" strokeWidth="3.5" d="M0 0V-28" /></g>
+            <g transform="translate(24 12)"><path className="leaf-tip" d="M0-12.1C4.6-7.5 4.6-3.6 0 0C-4.6-3.6-4.6-7.5 0-12.1Z" /></g>
+            {[1, -1].map((side) => (
+                <g key={side} transform={`translate(24 0) scale(${side} 1)`}>
+                    <g transform="translate(0.9 38.6)"><path className="leaf-low" d={leaf} /></g>
+                    <g transform="translate(0.9 29.3)"><path className="leaf-low" d={leaf} /></g>
+                    <g transform="translate(0.9 20)">
+                        <g className="leaf-head">
+                            <path className="leaf-blade" d={leaf} />
+                            <path strokeWidth="2.8" d="M1.42-1.55L8.66-9.43" />
+                        </g>
+                    </g>
+                </g>
+            ))}
         </svg>
     );
 }

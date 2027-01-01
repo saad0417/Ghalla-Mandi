@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { flushSync } from "react-dom";
 import { useLanguage } from "../i18n/useLanguage.js";
 import { slideMenu } from "../lib/motion.js";
-import { MenuSign } from "./Icon.jsx";
+import { LeafArrow, MenuSign } from "./Icon.jsx";
 import { Home, MenuRows } from "./MenuRows.jsx";
 
 // Without its file the page still works, and only the button of the menu leads to "Try again"
@@ -52,7 +52,7 @@ export function SideBar({ user, path, beside }) {
         <header className="hidden computer:block print:hidden" onPointerOver={showTip} onPointerLeave={() => setTip(null)} onFocus={showTip} onBlur={() => setTip(null)}>
             <div ref={bar} className="top-bar side-bar">
                 <div className="menu-top">
-                    <button type="button" aria-expanded={isOpen} aria-label={isOpen ? t.closeMenu : t.openMenu} onClick={toggle} className="menu-button"><MenuSign shape={isOpen && "arrow"} /></button>
+                    <button type="button" aria-expanded={isOpen} aria-label={isOpen ? t.closeMenu : t.openMenu} onClick={toggle} className="menu-button"><LeafArrow /></button>
                     <Home />
                 </div>
                 {user && <MenuRows user={user} path={path} />}
