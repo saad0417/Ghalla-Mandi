@@ -392,11 +392,13 @@
         @apply flex flex-col;
     }
 
-    /* At night too the open page is easy to see: soft white with blue words, not the dark of the page */
-    [data-theme="dark"] .side-bar,
-    [data-theme="dark"] .menu-drawer {
+    /* The open page has charcoal words on white. At night the white is softer. */
+    .top-bar:is(.side-bar, .menu-drawer) {
+        --tab-word: #1b1d24;
+    }
+
+    [data-theme="dark"] .top-bar:is(.side-bar, .menu-drawer) {
         --tab: #edf1f3;
-        --tab-word: #0c5a78;
     }
 
     .side-bar {
