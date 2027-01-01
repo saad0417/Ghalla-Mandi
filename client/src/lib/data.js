@@ -46,7 +46,7 @@ const all = async (path, name, signal, params) => {
     return rows;
 };
 
-export const useGrains = (options) => useQuery({ queryKey: ["/product/"], queryFn: ({ signal }) => all("/product/", "products", signal), ...options });
+export const useGrains = (options) => useQuery({ queryKey: ["/product/"], queryFn: ({ signal }) => all("/product", "products", signal), ...options });
 export const useTeam = () => useQuery({ queryKey: ["/user/"], queryFn: ({ signal }) => all("/user/get-all-users", "users", signal) });
 
 export const useBanks = () => useQuery({
