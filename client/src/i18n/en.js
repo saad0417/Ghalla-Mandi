@@ -6,9 +6,14 @@ const oneUnit = { ...units, BAG_40KG: "bag (40\u00a0kg)", BAG_50KG: "bag (50\u00
 export default {
     name: "Ghalla Mandi",
     otherLanguage: "اردو",
+    otherLanguageCode: "ur",
     theme: "Light or dark screen",
+    lightScreen: "Light screen",
+    darkScreen: "Dark screen",
     skip: "Skip to the page",
     mainMenu: "Main menu",
+    openMenu: "Open the menu",
+    closeMenu: "Close the menu",
     tryAgain: "Try again",
     loading: "Loading",
     back: "Back",
@@ -65,8 +70,7 @@ export default {
         stock: "Stock",
         reports: "Reports",
         books: "Books",
-        settings: "Settings",
-        more: "More"
+        settings: "Settings"
     },
     signIn: {
         title: "Welcome back",

@@ -4,6 +4,7 @@ import { Button, ButtonLink } from "../components/Button.jsx";
 import { Choice } from "../components/Field.jsx";
 import { Foot } from "../components/Foot.jsx";
 import { TopBar } from "../components/Frame.jsx";
+import { MenuSign } from "../components/Icon.jsx";
 import { Logo } from "../components/Logo.jsx";
 import { Photo } from "../components/Photo.jsx";
 import { Sign } from "../components/Sign.jsx";
@@ -193,7 +194,7 @@ function Phone({ people }) {
     return (
         <div aria-hidden="true" className="mx-auto w-full max-w-88 rounded-[2.25rem] border-[1.5px] border-edge bg-page p-2.5 shadow-[0_18px_44px_rgb(27_29_36/0.12)] select-none">
             <div className="overflow-hidden rounded-[1.75rem] border border-line">
-                <p className="px-4 pt-4"><Logo /></p>
+                <p className="top-bar flex items-center gap-3.5 px-4 py-3"><MenuSign /><Logo /></p>
                 <p className="px-4 pt-4 pb-3 text-title font-bold">{t.menu.receipts}</p>
                 <div className="px-4">
                     {people.slice(0, 3).map(({ who, note, value }) => (
@@ -205,9 +206,6 @@ function Phone({ people }) {
                 </div>
                 <p className="flex gap-2 border-t border-line p-3">
                     {[t.front.buy, t.front.sell].map((text) => <span key={text} className="flex min-h-13 flex-1 items-center justify-center rounded-box bg-fill px-2 py-1.5 text-center text-small leading-snug font-semibold text-white">{text}</span>)}
-                </p>
-                <p className="flex justify-around border-t border-line py-3 text-small">
-                    {["today", "receipts", "payments", "more"].map((word) => <span key={word} className={word === "receipts" ? "font-bold text-blue" : ""}>{t.menu[word]}</span>)}
                 </p>
             </div>
         </div>

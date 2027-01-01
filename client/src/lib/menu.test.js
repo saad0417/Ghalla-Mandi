@@ -22,7 +22,7 @@ test("one of several permissions is enough", () => {
 test("a page inside a section follows the section", () => {
     assert.equal(canOpen(munshi, "/receipts/123"), true);
     assert.equal(canOpen(munshi, "/payments/123"), false);
-    assert.equal(canOpen(munshi, "/more"), true);
+    assert.equal(canOpen(munshi, "/nowhere"), true);
 });
 
 test("whoever sees all reports also sees the stock and the ledgers", () => {

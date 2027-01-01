@@ -23,7 +23,7 @@ export default function Customers() {
             <Title>{t.menu.customers}</Title>
             <div className="mb-5 gap-4 computer:flex">
                 <div className="flex-1 computer:*:h-full"><SearchBox label={t.customers.find} /></div>
-                {can(user, "CUSTOMER_MANAGE") && <Actions aboveMenu><ButtonLink to="/customers/new">{t.customers.add}</ButtonLink></Actions>}
+                {can(user, "CUSTOMER_MANAGE") && <Actions><ButtonLink to="/customers/new">{t.customers.add}</ButtonLink></Actions>}
             </div>
             <Loaded from={customers} loading={<LoadingRows isWide />}>
                 {({ customers: rows, pagination }) => (rows.length ? (

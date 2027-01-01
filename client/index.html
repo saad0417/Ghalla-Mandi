@@ -11,7 +11,12 @@
       if (location.pathname === "/" && !localStorage.getItem("signedIn")) {
         document.write('<link rel="preload" as="image" fetchpriority="high" href="' + (matchMedia("(width >= 64rem)").matches ? "/front.webp" : "/front-phone.webp") + '">');
       }
+      if (localStorage.getItem("signedIn") && !/^\/(sign-in|forgot-password|new-password)/.test(location.pathname)) {
+        document.documentElement.dataset.menu = localStorage.getItem("menu") === "closed" ? "closed" : "open";
+      }
       if (localStorage.getItem("language") === "ur") {
+        document.documentElement.lang = "ur";
+        document.documentElement.dir = "rtl";
         document.write('<link rel="preload" href="/fonts/noto-nastaliq-urdu.woff2" as="font" type="font/woff2" crossorigin>');
       }
     </script>
@@ -29,6 +34,11 @@
       <style>
         .start { position: fixed; inset: 0; display: grid; place-items: center; color: #0c5a78; background: linear-gradient(#0c5a78 3.5rem, #fff 0); }
         [data-theme="dark"] .start { color: #7cc4e0; background: linear-gradient(#232528 3.5rem, #131416 0); }
+        @media (width >= 64rem) {
+          [data-menu] .start { background: linear-gradient(#0c5a78 0 0) left / var(--side) 100% no-repeat #fff; }
+          [data-menu][dir="rtl"] .start { background-position: right; }
+          [data-menu][data-theme="dark"] .start { background-color: #131416; background-image: linear-gradient(#232528 0 0); }
+        }
         .start svg { height: 4rem; opacity: 0; animation: start 1.4s 0.3s ease-in-out infinite alternate; }
         @keyframes start { from { opacity: 0.15; } to { opacity: 1; } }
       </style>

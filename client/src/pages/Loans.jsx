@@ -18,7 +18,7 @@ export default function Loans() {
             <Title>{t.menu.loans}</Title>
             <div className="mb-4 flex max-computer:-mb-px flex-wrap items-end justify-between gap-x-6">
                 <Filters label={t.loan.filter} name="show" options={["", "open", "closed"].map((value) => ({ value, text: t.loanShow[value || "all"] }))} />
-                {can(user, "LOAN_MANAGE") && <Actions aboveMenu><ButtonLink to="/loans/new">{t.loan.give}</ButtonLink></Actions>}
+                {can(user, "LOAN_MANAGE") && <Actions><ButtonLink to="/loans/new">{t.loan.give}</ButtonLink></Actions>}
             </div>
             <List
                 kind="loans"

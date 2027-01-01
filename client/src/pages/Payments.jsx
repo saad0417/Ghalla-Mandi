@@ -23,7 +23,7 @@ export default function Payments() {
         <>
             <Title>{t.menu.payments}</Title>
             {can(user, "PAYMENT_MANAGE") && (
-                <Actions aboveMenu>
+                <Actions>
                     <ButtonLink to="/payments/new?type=received">{t.payment.receive}</ButtonLink>
                     <ButtonLink to="/payments/new?type=paid">{t.payment.pay}</ButtonLink>
                 </Actions>

@@ -7,43 +7,42 @@ import { Sign } from "./components/Sign.jsx";
 import { useLanguage } from "./i18n/useLanguage.js";
 import { Broken } from "./pages/Broken.jsx";
 import Front from "./pages/Front.jsx";
-import { More } from "./pages/More.jsx";
 import { NotFound } from "./pages/NotFound.jsx";
 
-// Each page is its own file. "needs" is the permission, "isForm" hides the phone menu, because the save button is there.
+// Each page is its own file. "needs" is the permission.
 const pages = [
     ["today", () => import("./pages/Today.jsx")],
     ["receipts", () => import("./pages/Receipts.jsx")],
-    ["receipts/new", () => import("./pages/ReceiptForm.jsx"), { needs: "MOVEMENT_MANAGE", isForm: true, isWide: true }],
+    ["receipts/new", () => import("./pages/ReceiptForm.jsx"), { needs: "MOVEMENT_MANAGE" }],
     ["receipts/:id", () => import("./pages/Receipt.jsx")],
-    ["receipts/:id/edit", () => import("./pages/ReceiptForm.jsx"), { needs: "MOVEMENT_MANAGE", isForm: true, isWide: true }],
-    ["receipts/:id/pay-with-grain", () => import("./pages/GrainPay.jsx"), { needs: "PAYMENT_MANAGE", isForm: true, isWide: true }],
+    ["receipts/:id/edit", () => import("./pages/ReceiptForm.jsx"), { needs: "MOVEMENT_MANAGE" }],
+    ["receipts/:id/pay-with-grain", () => import("./pages/GrainPay.jsx"), { needs: "PAYMENT_MANAGE" }],
     ["payments", () => import("./pages/Payments.jsx")],
-    ["payments/new", () => import("./pages/PaymentForm.jsx"), { needs: "PAYMENT_MANAGE", isForm: true, isWide: true }],
+    ["payments/new", () => import("./pages/PaymentForm.jsx"), { needs: "PAYMENT_MANAGE" }],
     ["payments/:id", () => import("./pages/Payment.jsx")],
     ["customers", () => import("./pages/Customers.jsx")],
-    ["customers/new", () => import("./pages/CustomerForm.jsx"), { needs: "CUSTOMER_MANAGE", isForm: true }],
+    ["customers/new", () => import("./pages/CustomerForm.jsx"), { needs: "CUSTOMER_MANAGE" }],
     ["customers/:id", () => import("./pages/Customer.jsx")],
-    ["customers/:id/edit", () => import("./pages/CustomerForm.jsx"), { needs: "CUSTOMER_MANAGE", isForm: true }],
+    ["customers/:id/edit", () => import("./pages/CustomerForm.jsx"), { needs: "CUSTOMER_MANAGE" }],
     ["loans", () => import("./pages/Loans.jsx")],
-    ["loans/new", () => import("./pages/LoanForm.jsx"), { needs: "LOAN_MANAGE", isForm: true, isWide: true }],
+    ["loans/new", () => import("./pages/LoanForm.jsx"), { needs: "LOAN_MANAGE" }],
     ["loans/:id", () => import("./pages/Loan.jsx")],
-    ["loans/:id/settle", () => import("./pages/LoanSettle.jsx"), { needs: "LOAN_MANAGE", isForm: true, isWide: true }],
+    ["loans/:id/settle", () => import("./pages/LoanSettle.jsx"), { needs: "LOAN_MANAGE" }],
     ["stock", () => import("./pages/Stock.jsx")],
     ["reports", () => import("./pages/Reports.jsx")],
     ["books", () => import("./pages/Books.jsx")],
     ["books/:id", () => import("./pages/Account.jsx"), { needs: "ACCOUNT_VIEW" }],
     ["settings", () => import("./pages/Settings.jsx")],
     ["settings/activity", () => import("./pages/Activity.jsx"), { needs: "ACTIVITY_VIEW" }],
-    ["settings/team/new", () => import("./pages/PersonForm.jsx"), { needs: "USER_MANAGE", isForm: true }],
-    ["settings/team/:id", () => import("./pages/PersonForm.jsx"), { needs: "USER_MANAGE", isForm: true }]
+    ["settings/team/new", () => import("./pages/PersonForm.jsx"), { needs: "USER_MANAGE" }],
+    ["settings/team/:id", () => import("./pages/PersonForm.jsx"), { needs: "USER_MANAGE" }]
 ];
 
 const show = (load) => async () => ({ Component: (await load()).default });
 
 const router = createBrowserRouter([{
     errorElement: <Broken />,
-    hydrateFallbackElement: <><div className="page-bar" /><div className="top-bar h-14 computer:h-15" /></>,
+    hydrateFallbackElement: <><div className="page-bar" /><div className="top-bar start-bar" /></>,
     children: [
         {
             path: "/",
@@ -58,7 +57,6 @@ const router = createBrowserRouter([{
             element: <AppLayout />,
             children: [
                 ...pages.map(([path, load, handle]) => ({ path, handle, lazy: show(load) })),
-                { path: "more", element: <More /> },
                 { path: "*", element: <NotFound /> }
             ]
         }
@@ -85,9 +83,9 @@ export function App() {
             <Toaster
                 dir={direction}
                 position="bottom-center"
-                // Above the menu and the buttons of a phone
+                // Above the buttons of a phone
                 offset="1.75rem"
-                mobileOffset={{ bottom: "9.5rem" }}
+                mobileOffset={{ bottom: "6.5rem" }}
                 icons={{ success: <Sign />, error: <Sign isProblem /> }}
                 toastOptions={{
                     classNames: {

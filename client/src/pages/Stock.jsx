@@ -83,7 +83,7 @@ export default function Stock() {
                     );
                 }}
             </Loaded>
-            {canChange && <div className="computer:hidden"><Actions aboveMenu><Button onClick={() => setOpen({})}>{t.grain.add}</Button></Actions></div>}
+            {canChange && <div className="computer:hidden"><Actions><Button onClick={() => setOpen({})}>{t.grain.add}</Button></Actions></div>}
             <Sheet isOpen={Boolean(open)} onClose={() => setOpen(null)} title={openGrain ? name(openGrain.productName) : t.grain.add}>
                 {count && (
                     <div className="mb-6">

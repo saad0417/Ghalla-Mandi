@@ -153,7 +153,7 @@ export default function Today() {
             <Band rows={amounts}>
                 {canWrite && !isNewShop && (
                     <div className="computer:mt-6 computer:max-w-130">
-                        <Actions aboveMenu>
+                        <Actions>
                             <ButtonLink to="/receipts/new?type=buy" className={onBand}>{t.receipt.buy}</ButtonLink>
                             <ButtonLink to="/receipts/new?type=sell" className={onBand}>{t.receipt.sell}</ButtonLink>
                         </Actions>

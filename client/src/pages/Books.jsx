@@ -35,7 +35,7 @@ function Accounts({ accounts, canAdd }) {
             </Loaded>
             {canAdd && (
                 <div className="mt-6">
-                    <Actions aboveMenu><Button className="computer:flex-none!" onClick={() => setIsAdding(true)}>{t.books.add}</Button></Actions>
+                    <Actions><Button className="computer:flex-none!" onClick={() => setIsAdding(true)}>{t.books.add}</Button></Actions>
                     <Sheet isOpen={isAdding} onClose={() => setIsAdding(false)} title={t.books.add}>
                         <AccountForm onSaved={({ _id }) => navigate(`/books/${_id}`)} />
                     </Sheet>

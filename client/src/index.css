@@ -75,14 +75,66 @@
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+/* The measures of the menu. data-menu is there while the app is open, not on the front page or the sign-in page. */
+:root {
+    --side: 0rem;
+    --rail: 4.125rem;
+    --row: 3.25rem;
+    --row-gap: 0.375rem;
+    --row-start: 0.5rem;
+}
+
+@media (width >= 64rem) {
+    :root {
+        /* 15 of 100 parts of the screen, and the page has the other 85. Never too narrow for the words. */
+        --side-open: clamp(14.75rem, 15vw, 28rem);
+        --rail: 5rem;
+        --row: 3.5rem;
+        --row-gap: 0.25rem;
+        --row-start: 0.625rem;
+    }
+
+    [data-menu="open"] {
+        --side: var(--side-open);
+    }
+
+    [data-menu="closed"] {
+        --side: var(--rail);
+    }
+}
+
+/* Whole pixels, so the open tab has no thin line at its end. Browsers from before May 2024 cannot round. */
+@supports (width: round(1px, 1px)) {
+    @media (width >= 64rem) {
+        :root {
+            --side-open: round(clamp(14.75rem, 15vw, 28rem), 1px);
+            --rail: round(5rem, 1px);
+        }
+    }
+}
+
+/* More of the menu fits on a low screen. A row is still easy to hit. */
+@media (height < 50rem) {
+    :root {
+        --row: 3rem;
+        --row-gap: 0.25rem;
+    }
+}
+
+@media (height < 50rem) and (width < 64rem) {
+    :root {
+        --row: max(3rem, 44px);
+    }
+}
+
 /* The size of everything. Urdu letters are finer, so they shrink less. */
 @media screen {
     html {
-        font-size: 94%;
+        font-size: 88%;
     }
 
     html:lang(ur) {
-        font-size: 97%;
+        font-size: 92%;
     }
 }
 
@@ -223,7 +275,7 @@
         animation: drift var(--time) var(--late) linear infinite;
     }
 
-    body:has([role="dialog"], [role="listbox"], [role="menu"]) .drift {
+    body:has([role="dialog"], [role="listbox"]) .drift {
         animation-play-state: paused;
     }
 
@@ -299,6 +351,19 @@
         --tab-word: #ffffff;
     }
 
+    /* On a phone the bar and its menu are blue glass: the page shows through softly while it scrolls */
+    @media (width < 64rem) {
+        .glass-bar {
+            background: linear-gradient(120deg, color-mix(in srgb, var(--color-bar) 88%, transparent), color-mix(in srgb, var(--color-bar) 81%, transparent));
+            box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 -1px 0 rgb(255 255 255 / 0.16), 0 6px 20px rgb(6 40 54 / 0.16);
+            backdrop-filter: blur(14px) saturate(1.6);
+
+            @media (prefers-reduced-transparency: reduce) {
+                background: var(--color-bar);
+            }
+        }
+    }
+
     /* The menu is a row of index tabs, as in an account book. The open one belongs to the page. */
     .tab {
         @apply flex h-12 items-center rounded-t-box px-4.5 text-name font-semibold whitespace-nowrap transition-colors duration-150 max-[75rem]:px-3 max-[75rem]:text-body;
@@ -316,20 +381,221 @@
         transition: clip-path 380ms cubic-bezier(0.65, 0, 0.35, 1), opacity 200ms ease-out;
     }
 
-    /* The line over the open page in the phone menu slides too */
-    .menu-line {
-        @apply absolute start-0 -top-px h-[3px] bg-blue;
-        transform: translateX(calc(var(--at) * 100%));
-        transition: transform 300ms cubic-bezier(0.65, 0, 0.35, 1);
+    /* The menu of the app: a bar at the side on a computer, a drawer on a phone. --rail is the width with only the signs. */
+    .side-bar,
+    .menu-drawer {
+        @apply flex flex-col;
     }
 
-    [dir="rtl"] .menu-line {
-        transform: translateX(calc(var(--at) * -100%));
+    .side-bar {
+        @apply fixed inset-y-0 start-0 z-10 w-(--side-open);
+        clip-path: inset(0 calc(var(--side-open) - var(--side)) 0 0);
+        /* Nothing passes behind this bar, so its glass has soft lights of its own: sky at the top, ripe wheat at the end */
+        --light: rgb(124 196 224 / 0.24);
+        --wheat: rgb(255 214 110 / 0.2);
+        background:
+            linear-gradient(115deg, rgb(255 255 255 / 0.07), transparent 32%),
+            radial-gradient(95% 24% at 12% 7%, var(--light), transparent),
+            radial-gradient(90% 30% at 100% 52%, var(--light), transparent),
+            radial-gradient(110% 24% at 20% 100%, var(--wheat), transparent),
+            var(--color-bar);
+    }
+
+    [data-theme="dark"] .side-bar {
+        --light: rgb(124 196 224 / 0.15);
+        --wheat: rgb(255 214 110 / 0.1);
+    }
+
+    [dir="rtl"] .side-bar {
+        clip-path: inset(0 0 0 calc(var(--side-open) - var(--side)));
+    }
+
+    .menu-drawer {
+        @apply fixed inset-y-0 start-0 z-20 w-66 max-w-[85vw] shadow-[0_0_50px_rgb(4_30_41/0.45)] outline-none;
+        transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    .menu-drawer[data-ending-style] {
+        transition-duration: 280ms;
+    }
+
+    .menu-drawer:is([data-starting-style], [data-ending-style]) {
+        transform: translateX(-100%);
+    }
+
+    [dir="rtl"] .menu-drawer:is([data-starting-style], [data-ending-style]) {
+        transform: translateX(100%);
+    }
+
+    .menu-top {
+        @apply flex h-14 shrink-0 items-center computer:h-17 computer:text-[1rem];
+    }
+
+    .menu-button {
+        @apply flex size-12 shrink-0 items-center justify-center rounded-box transition-colors duration-150 hover:bg-white/14;
+        margin-inline-start: calc((var(--rail) - 3rem) / 2);
+        margin-inline-end: calc((var(--rail) - 3rem) / 2 - var(--row-start));
+    }
+
+    /* The three lines move into the other sign and back */
+    .menu-sign path {
+        transform-box: fill-box;
+        transform-origin: center;
+        transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease-out;
+    }
+
+    .menu-sign[data-shape="cross"] path:first-child { transform: translateY(6px) rotate(45deg); }
+    .menu-sign[data-shape="cross"] path:nth-child(2) { opacity: 0; }
+    .menu-sign[data-shape="cross"] path:last-child { transform: translateY(-6px) rotate(-45deg); }
+    .menu-sign[data-shape="arrow"] path:first-child { transform: translate(-4.8px, 3.1px) rotate(-45deg) scaleX(0.5); }
+    .menu-sign[data-shape="arrow"] path:last-child { transform: translate(-4.8px, -3.1px) rotate(45deg) scaleX(0.5); }
+
+    .menu-drawer:is([data-starting-style], [data-ending-style]) .menu-sign path {
+        transform: none;
+        opacity: 1;
+    }
+
+    .menu-scroll {
+        @apply flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))];
+        scrollbar-width: thin;
+        scrollbar-color: rgb(255 255 255 / 0.35) transparent;
+    }
+
+    .menu-list {
+        @apply flex flex-col;
+        gap: var(--row-gap);
+    }
+
+    .menu-end {
+        @apply mt-4 border-t border-line pt-4 computer:mt-auto computer:pt-3;
+    }
+
+    .menu-row {
+        @apply flex shrink-0 items-center rounded-s-box text-start text-name font-semibold whitespace-nowrap transition-colors duration-150;
+        height: var(--row);
+        margin-inline-start: var(--row-start);
+    }
+
+    :is(a, button).menu-row:hover {
+        background: rgb(255 255 255 / 0.14);
+    }
+
+    .menu-row:focus-visible,
+    .menu-button:focus-visible {
+        outline-offset: -3px;
+    }
+
+    /* The open page is white, and so would be the line around it */
+    .menu-row[aria-current="page"]:focus-visible {
+        outline-color: var(--tab-word);
+        z-index: 1;
+    }
+
+    /* The name and "Settings" under it. Open, it is the same white tab. */
+    .menu-person {
+        @apply h-auto py-1 leading-tight;
+        min-height: var(--row);
+    }
+
+    a.menu-person[aria-current="page"] {
+        background: var(--tab);
+        color: var(--tab-word);
+    }
+
+    .menu-sign-box {
+        @apply flex shrink-0 items-center justify-center;
+        width: calc(var(--rail) - 2 * var(--row-start));
+    }
+
+    .menu-row svg,
+    .menu-button svg {
+        @apply size-6 computer:size-7.5;
+    }
+
+    .menu-letter {
+        @apply flex size-8 items-center justify-center rounded-full bg-current/18 computer:size-9 text-body leading-none font-bold;
+    }
+
+    .menu-word {
+        @apply min-w-0 overflow-x-clip ps-3 pe-4 text-ellipsis computer:ps-1;
+        /* The words glide into their place while the menu opens */
+        --glide: -1.25rem;
+        transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 320ms ease-out;
+    }
+
+    [dir="rtl"] .menu-word {
+        --glide: 1.25rem;
+    }
+
+    .menu-drawer:is([data-starting-style], [data-ending-style]) .menu-word {
+        transform: translateX(var(--glide));
+        opacity: 0;
+    }
+
+    /* A row is then only as wide as what is left of it, and the name of the app cannot be reached */
+    [data-menu="closed"] .side-bar .menu-row {
+        width: calc(var(--rail) - var(--row-start));
+    }
+
+    [data-menu="closed"] .side-bar .menu-word {
+        @apply shrink-0 opacity-0;
+        transform: translateX(var(--glide));
+        transition-duration: 420ms, 160ms;
+    }
+
+    [data-menu="closed"] .side-bar .menu-top .menu-word {
+        visibility: hidden;
+        transition-property: transform, opacity, visibility;
+    }
+
+    /* The open page is an index tab that belongs to the page beside it. It slides to the next one. */
+    .menu-open {
+        @apply pointer-events-none absolute inset-0;
+        background: var(--tab);
+        color: var(--tab-word);
+        clip-path: inset(calc(var(--above) * (var(--row) + var(--row-gap))) 0 calc(var(--below) * (var(--row) + var(--row-gap))) var(--row-start) round 10px 0 0 10px);
+        transition: clip-path 380ms cubic-bezier(0.65, 0, 0.35, 1), opacity 200ms ease-out;
+    }
+
+    [dir="rtl"] .menu-open {
+        clip-path: inset(calc(var(--above) * (var(--row) + var(--row-gap))) var(--row-start) calc(var(--below) * (var(--row) + var(--row-gap))) 0 round 0 10px 10px 0);
+    }
+
+    .menu-tip {
+        @apply pointer-events-none fixed z-10 rounded-box px-3.5 py-1.5 text-body leading-tight font-semibold whitespace-pre;
+        inset-inline-start: calc(var(--rail) + 0.5rem);
+        translate: 0 -50%;
+        animation: appear 125ms ease-out;
+    }
+
+    /* The page fills what the bar leaves free */
+    @media screen {
+        .beside-menu {
+            padding-inline-start: var(--side);
+        }
+    }
+
+    /* The empty menu, before the app has arrived */
+    .start-bar {
+        @apply h-14 computer:h-15;
+    }
+
+    @media (width >= 64rem) {
+        [data-menu] .start-bar {
+            @apply fixed inset-y-0 start-0 h-auto;
+            width: var(--side);
+        }
     }
 
     /* A box that is reached with the keyboard does not hide behind the bar */
     html:has(.top-bar) {
         scroll-padding-top: 5.5rem;
+    }
+
+    @media (width >= 64rem) {
+        html[data-menu] {
+            scroll-padding-top: 1rem;
+        }
     }
 
     /* "Still to do", as if drawn with a marker */
@@ -536,7 +802,8 @@ select {
 /* Two lists fit beside each other on a phone without cutting their words */
 @media (width < 64rem) {
     select {
-        font-size: var(--text-body);
+        /* An iPhone zooms into a box with letters under 16px */
+        font-size: max(var(--text-body), 16px);
         background-position-x: right 0.75rem;
         padding-inline: 0.875rem 2rem;
     }

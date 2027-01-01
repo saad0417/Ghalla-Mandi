@@ -5,9 +5,14 @@ const units = {
 export default {
     name: "غلہ منڈی",
     otherLanguage: "English",
+    otherLanguageCode: "en",
     theme: "روشن یا گہری اسکرین",
+    lightScreen: "روشن اسکرین",
+    darkScreen: "گہری اسکرین",
     skip: "صفحے پر جائیں",
     mainMenu: "مین مینو",
+    openMenu: "مینو کھولیں",
+    closeMenu: "مینو بند کریں",
     tryAgain: "دوبارہ کوشش کریں",
     loading: "کھل رہا ہے",
     back: "واپس",
@@ -64,8 +69,7 @@ export default {
         stock: "اسٹاک",
         reports: "رپورٹس",
         books: "کھاتے",
-        settings: "سیٹنگز",
-        more: "مزید"
+        settings: "سیٹنگز"
     },
     signIn: {
         title: "خوش آمدید",

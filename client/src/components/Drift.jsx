@@ -1,5 +1,5 @@
 // Grains and leaves that drift down slowly in the two empty strips beside the page.
-// They never pass behind or next to words, so a screen without empty strips has none.
+// They never pass behind or next to words, so a screen without empty strips has none, and neither has the app itself.
 const shapes = {
     grain: "M12 1C18.5 7 18.5 17 12 23C5.5 17 5.5 7 12 1ZM12 6L12 18",
     leaf: "M3 21C2 10 9 3 22 2C22 14 15 22 3 21ZM3 21L14 10"
@@ -23,7 +23,7 @@ const strips = [
 
 export function Drift({ className = "" }) {
     return strips.map(([side, pieces]) => (
-        <div key={side} aria-hidden="true" className={`pointer-events-none inset-y-0 hidden w-[calc((100vw-80rem)/2)] overflow-hidden min-[84rem]:block print:hidden ${side} ${className}`}>
+        <div key={side} aria-hidden="true" className={`pointer-events-none inset-y-0 hidden w-[calc((100vw-80rem)/2)] overflow-hidden min-[84rem]:[:root:not([data-menu])_&]:block print:hidden ${side} ${className}`}>
             {pieces.map(({ shape, left, size, time, late, rest }) => (
                 <svg
                     key={left}

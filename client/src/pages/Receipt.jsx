@@ -92,7 +92,7 @@ function Open({ receipt }) {
 
             <div className="mt-6">
                 {isDraft && canWrite && (
-                    <Actions aboveMenu>
+                    <Actions>
                         <ButtonLink look="second" to="edit">{t.change}</ButtonLink>
                         <Button busy={finishing.isPending} onClick={() => finishing.mutate()}>{finishing.isPending ? t.saving : t.receipt.finish}</Button>
                     </Actions>
@@ -104,7 +104,7 @@ function Open({ receipt }) {
                     </div>
                 )}
                 {canPay && (
-                    <Actions aboveMenu>
+                    <Actions>
                         <ButtonLink look={hasToPay > 0 ? "second" : "main"} to={payTo}>{isBuy ? t.receipt.payNow : t.receipt.receiveNow}</ButtonLink>
                         {hasToPay > 0 && <ButtonLink to="pay-with-grain">{t.grainPay.button}</ButtonLink>}
                     </Actions>

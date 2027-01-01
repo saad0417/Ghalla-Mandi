@@ -28,7 +28,7 @@ export default function Receipts() {
         <>
             <Title>{t.menu.receipts}</Title>
             {can(user, "MOVEMENT_MANAGE") && (
-                <div className="mb-5"><Actions aboveMenu>
+                <div className="mb-5"><Actions>
                     <ButtonLink to="/receipts/new?type=buy">{t.receipt.buy}</ButtonLink>
                     <ButtonLink to="/receipts/new?type=sell">{t.receipt.sell}</ButtonLink>
                 </Actions></div>

@@ -39,11 +39,13 @@ export const changeTheme = async (theme, pressed) => {
     isMoving = false;
 };
 
+export const flipTheme = (pressed) => changeTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", pressed);
+
 const watch = (onChange) => {
     const observer = new MutationObserver(onChange);
     observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     return () => observer.disconnect();
 };
 
-// "light" or "dark", also when it is changed with the button in the top bar
+// "light" or "dark", also when it is changed with the button in the menu
 export const useTheme = () => useSyncExternalStore(watch, () => document.documentElement.dataset.theme);

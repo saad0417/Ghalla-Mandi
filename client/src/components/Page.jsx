@@ -33,7 +33,7 @@ export function TwoParts({ children, paper, end }) {
         <div className="computer:grid computer:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)] computer:gap-14">
             <div className="min-w-0">{children}</div>
             <div className="min-w-0">
-                <div className="max-computer:mb-4 computer:sticky computer:top-22">
+                <div className="max-computer:mb-4 computer:sticky computer:top-8">
                     {paper}
                     <div className="mt-6">{end}</div>
                 </div>
@@ -43,9 +43,9 @@ export function TwoParts({ children, paper, end }) {
 }
 
 // On a phone the main buttons stay at the bottom, near the thumb
-export function Actions({ children, aboveMenu, isStacked }) {
+export function Actions({ children, isStacked }) {
     return (
-        <div className={`fixed inset-x-0 z-10 flex gap-2.5 border-t border-line bg-page p-3 *:flex-1 max-computer:*:px-2 max-computer:*:text-body print:hidden computer:static computer:z-auto computer:border-0 computer:bg-transparent computer:p-0 ${isStacked ? "computer:flex-col-reverse computer:*:flex-none" : ""} ${aboveMenu ? "bottom-[calc(3.5rem+env(safe-area-inset-bottom))]" : "bottom-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"}`}>
+        <div className={`fixed inset-x-0 bottom-0 z-10 flex gap-2.5 border-t border-line bg-page px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] *:flex-1 max-computer:*:px-2 max-computer:*:text-body print:hidden computer:static computer:z-auto computer:border-0 computer:bg-transparent computer:p-0 ${isStacked ? "computer:flex-col-reverse computer:*:flex-none" : ""}`}>
             {children}
         </div>
     );
